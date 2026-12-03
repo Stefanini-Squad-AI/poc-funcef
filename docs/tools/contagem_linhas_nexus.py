@@ -422,7 +422,7 @@ def render(r):
 <link rel="stylesheet" href="../assets/css/style.css">
 </head>
 <body>
-<!-- PFC-81 — gerado por docs/tools/contagem_linhas_nexus.py --write; não editar manualmente.
+<!-- PFC-81/PFC-82 — gerado por docs/tools/contagem_linhas_nexus.py --write; não editar manualmente.
      Conferência: python3 -B docs/tools/contagem_linhas_nexus.py --check -->
 <header>
   <div class="badge">Blueprint AS-IS — Delphi 5 — PFC-81</div>
@@ -465,6 +465,28 @@ def render(r):
     w(f'<tr><td><strong>Total</strong></td><td><strong>{fmt(t["files"])}</strong></td><td><strong>{fmt(t["total"])}'
       f'</strong></td><td><strong>{fmt(t["blank"])}</strong></td><td><strong>{fmt(t["comment"])}</strong></td><td>'
       f'<strong>{fmt(t["code"])}</strong></td></tr>\n</tbody></table></div>\n</section>\n\n')
+
+    # Tamanho por módulo — imediatamente antes de Por pasta (PFC-82)
+    w('<section id="por-modulo"><div class="section-title">Tamanho por módulo (pasta do módulo + dependências '
+      'atribuídas)</div>\n'
+      '<div class="table-wrap"><table><thead><tr><th>Módulo</th><th>Linhas da pasta do módulo</th>'
+      '<th>Linhas de dependências atribuídas</th><th>Total</th><th>Linhas de código</th></tr></thead><tbody>\n')
+    gt = gc = 0
+    for m in MODULES:
+        pm = r["per_module"][m]
+        tot = pm["own"]["total"] + pm["deps"]["total"]
+        cod = pm["own"]["code"] + pm["deps"]["code"]
+        gt, gc = gt + tot, gc + cod
+        w(f"<tr><td><code>{m}</code></td><td>{fmt(pm['own']['total'])}</td><td>{fmt(pm['deps']['total'])}</td>"
+          f"<td>{fmt(tot)}</td><td>{fmt(cod)}</td></tr>\n")
+    w(f"<tr><td><strong>Total</strong></td><td></td><td></td><td><strong>{fmt(gt)}</strong></td><td><strong>{fmt(gc)}"
+      f"</strong></td></tr>\n</tbody></table></div>\n")
+    w(f'<p class="desc">A soma por módulo ({fmt(gt)} linhas, {fmt(gc)} de código) é igual ao total da pasta '
+      f'({fmt(t["total"])} / {fmt(t["code"])}): nenhum arquivo e nenhuma dependência é contado duas vezes.</p>\n'
+      if gt == t["total"] else
+      f'<p class="desc">A soma por módulo ({fmt(gt)}) mais as dependências não referenciadas é igual ao total da pasta '
+      f'({fmt(t["total"])}).</p>\n')
+    w("</section>\n\n")
 
     # Por pasta
     w('<section id="por-pasta"><div class="section-title">📂 Por pasta (módulos e dependências)</div>\n'
@@ -520,27 +542,7 @@ def render(r):
     for m in MODULES:
         w(f"<td><strong>{fmt(r['per_module'][m]['deps']['total'])}</strong></td>")
     w(f"<td><strong>{fmt(r['dep_total']['total'])}</strong></td><td><strong>{fmt(r['dep_total']['code'])}</strong>"
-      "</td></tr>\n</tbody></table></div>\n")
-
-    w('<h3 id="por-modulo" style="margin-top:1.5rem">Tamanho por módulo (pasta do módulo + dependências atribuídas)</h3>\n'
-      '<div class="table-wrap"><table><thead><tr><th>Módulo</th><th>Linhas da pasta do módulo</th>'
-      '<th>Linhas de dependências atribuídas</th><th>Total</th><th>Linhas de código</th></tr></thead><tbody>\n')
-    gt = gc = 0
-    for m in MODULES:
-        pm = r["per_module"][m]
-        tot = pm["own"]["total"] + pm["deps"]["total"]
-        cod = pm["own"]["code"] + pm["deps"]["code"]
-        gt, gc = gt + tot, gc + cod
-        w(f"<tr><td><code>{m}</code></td><td>{fmt(pm['own']['total'])}</td><td>{fmt(pm['deps']['total'])}</td>"
-          f"<td>{fmt(tot)}</td><td>{fmt(cod)}</td></tr>\n")
-    w(f"<tr><td><strong>Total</strong></td><td></td><td></td><td><strong>{fmt(gt)}</strong></td><td><strong>{fmt(gc)}"
-      f"</strong></td></tr>\n</tbody></table></div>\n")
-    w(f'<p class="desc">A soma por módulo ({fmt(gt)} linhas, {fmt(gc)} de código) é igual ao total da pasta '
-      f'({fmt(t["total"])} / {fmt(t["code"])}): nenhum arquivo e nenhuma dependência é contado duas vezes.</p>\n'
-      if gt == t["total"] else
-      f'<p class="desc">A soma por módulo ({fmt(gt)}) mais as dependências não referenciadas é igual ao total da pasta '
-      f'({fmt(t["total"])}).</p>\n')
-    w("</section>\n\n")
+      "</td></tr>\n</tbody></table></div>\n</section>\n\n")
 
     # Regras e exclusões
     exc = defaultdict(lambda: [0, ""])
