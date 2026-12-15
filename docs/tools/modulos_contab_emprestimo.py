@@ -22,18 +22,30 @@ da raiz do repositório = C:\\ProjetosCM5\\):
      na pasta.
   5. INVENTARIO.md e inventario-arquivos.csv (AC4).
 
+Revisão PFC-85 (relatório: Módulos Contab-Emprestimo/REVISAO-PFC-85.md):
+  * o fechamento de compilação é calculado com compile_closure(..., whole_packages=False): a regra do PFC-75 "pacote
+    próprio sem nenhuma unit alcançada fica inteiro" não vale aqui. Cada arquivo de dependência copiado é alcançado por
+    CONTAB ou EMPRESTIMO por uma cadeia de referências (uses, contains, "in 'caminho'", .dfm de mesmo nome, {$R}/{$I},
+    {%File} e .dof/.cfg do pacote). Um pacote requerido sem nenhuma unit alcançada fica só com o .dpk (cláusula contains
+    retirada, requires mantido) e os arquivos que o .dpk cita;
+  * units alcançadas só por fontes dos módulos que o .dpr não compila são mantidas e marcadas como questão em aberto
+    (seção 4.1 do inventário e coluna observacao do CSV);
+  * referências {%File '...'} dos .dpk de dependência contam como referência de projeto (copiadas e validadas).
+
 Validação (--write e --check), refazendo a análise com a raiz apontando para a pasta:
   * só as 3 pastas de módulo (cópias byte a byte de todos os arquivos versionados) e pastas que contêm apenas
     arquivos de dependência; nenhum outro programa (.dpr) do sistema dentro da pasta (AC1/AC3);
   * mesmo fechamento de pacotes, mesmas units do .exe, mesmo fechamento de compilação e nenhum
     contains/uses/requires/"in 'caminho'" próprio de fonte compilado sem arquivo dentro da pasta (AC2);
   * INVENTARIO.md e inventario-arquivos.csv iguais ao que o script gera a partir do conteúdo da pasta (AC4);
-  * nenhum arquivo versionado fora da pasta alterado em relação ao HEAD (AC5).
+  * nenhum arquivo versionado fora da pasta alterado em relação ao HEAD (AC5);
+  * nenhum {%File '...'} de .dpk de pacote próprio sem arquivo na pasta (PFC-85).
 """
 import argparse
 import csv
 import io
 import posixpath
+import re
 import shutil
 import subprocess
 import sys
@@ -60,6 +72,12 @@ EXPECTED_MODULE_FILES = 1556  # arquivos versionados de CONTAB/ + EMPRESTIMO/ + 
 TOP_BPG = ["1-BPL.Padrao.bpg", "2-BPL.Negocio.bpg", "3-Sistemas.bpg"]
 COMPLEMENT = "Complemento (Library Path)"
 PFC84_MARK = "{ PFC-84 (Módulos Contab-Emprestimo): cláusula contains reduzida às units alcançadas por CONTAB e EMPRESTIMO"
+PFC85_MARK = ("{ PFC-85 (Módulos Contab-Emprestimo): cláusula de units retirada — nenhuma unit deste pacote é alcançada"
+              " por CONTAB ou EMPRESTIMO; requires mantido porque o pacote continua citado em Packages=/requires")
+PFC85_DOUBT = "PFC-85: alcançada só por fonte do módulo que o .dpr não compila — mantida (questão em aberto)"
+PFC85_WHOLE = "PFC-85: no PFC-84 só era copiada pela regra de pacote inteiro; nenhuma referência dos módulos a alcança"
+REPORT = "REVISAO-PFC-85.md"
+FILE_RE = re.compile(r"\{%File\s+'([^']+)'\s*\}", re.I)
 # Pastas da raiz que são módulos fora do escopo; se existirem dentro da pasta, só podem ter arquivos de dependência.
 OTHER_MODULES = ["FOLHA", "CPAGAR", "CRECEBER", "ORCAMENTO", "CFINAN", "BENEFICIOPREV", "CONTRIBUICAOPREV",
                  "INVESTIMENTOS", "CENTRALAP"]
@@ -77,6 +95,17 @@ def in_module(rel):
     return any(c26.in_folder(rel, f) for f in MODULE_FOLDERS)
 
 
+def file_refs(index, rel):
+    """Arquivos citados por {%File '...'} num .dpk (referência de projeto da IDE) que existem."""
+    base = posixpath.dirname(rel)
+    out = []
+    for path in FILE_RE.findall(c26.read(rel)):
+        found = c26.resolve(index, base, path)
+        if found and found not in out:
+            out.append(found)
+    return out
+
+
 def program_tuple(p):
     key, nome, folders, dpr, dof = p
     return key, nome, folders[0], dpr, dof
@@ -84,14 +113,17 @@ def program_tuple(p):
 
 # ── Seleção ──────────────────────────────────────────────────────────────────────────────────────
 
-def analyze(index, own, every_dpk, module_files):
-    """Fechamento PFC-26 + fechamento de compilação PFC-75 de cada programa."""
+def analyze(index, own, every_dpk, module_files, compare=False):
+    """Fechamento PFC-26 + fechamento de compilação PFC-75 de cada programa, sem a regra de pacote inteiro (PFC-85).
+    compare=True guarda também o fechamento com a regra (recorte do PFC-84), só para o inventário."""
     progs = []
     for p in PROGRAMS:
         a = c26.analyze_program(index, own, every_dpk, program_tuple(p))
         mf = [rel for f in p[2] for rel in module_files[f]]
         a["module_folders"] = p[2]
-        a["cc"] = mn.compile_closure(index, a, mf, mn.OWN_NAMES)
+        a["cc"] = mn.compile_closure(index, a, mf, mn.OWN_NAMES, whole_packages=False)
+        if compare:
+            a["cc_pfc84"] = mn.compile_closure(index, a, mf, mn.OWN_NAMES)
         progs.append(a)
     return progs
 
@@ -102,8 +134,11 @@ def select():
     own = mn.OWN_PACKAGES
     every_dpk = c26.all_dpks(index)
     module_files = {f: mn.tracked_files(f + "/") for f in MODULE_FOLDERS}
-    progs = analyze(index, own, every_dpk, module_files)
+    progs = analyze(index, own, every_dpk, module_files, compare=True)
     closure = set().union(*(p["cc"]["files"] for p in progs))
+    whole_only = set().union(*(p["cc_pfc84"]["files"] for p in progs)) - closure
+    compiled = set().union(*(p["cc"]["compiled"] for p in progs))
+    doubt = {rel for rel in closure if rel not in compiled}
     implicit = {}
     for p in progs:
         for rel, v in p["cc"]["implicit"].items():
@@ -153,8 +188,10 @@ def select():
                 (g["kept"] if rel and rel in closure else g["dropped"]).append((unit, rel or path))
             if g["dropped"]:
                 dpk_edits[g["dpk"]] = {u for u, _ in g["kept"]}
+                g["emptied"] = not g["kept"]
             files[g["dpk"]] = [g["label"], "pacote (.dpk)", set(g["users"])]
-            for extra in mn.resources(index, g["dpk"]) + [c26.sibling(index, g["dpk"], e) for e in (".dof", ".cfg")]:
+            for extra in (mn.resources(index, g["dpk"]) + file_refs(index, g["dpk"])
+                          + [c26.sibling(index, g["dpk"], e) for e in (".dof", ".cfg")]):
                 if extra and not in_module(extra):
                     files.setdefault(extra, [g["label"], "recurso do pacote", set(g["users"])])
         else:
@@ -181,6 +218,8 @@ def select():
         us = users_of.get(rel, set())
         files[rel] = [lbl, role, set(us)]
         for extra in [c26.sibling(index, rel, ".dfm")] + mn.resources(index, rel):
+            if extra and not in_module(extra) and rel in doubt and extra not in files:
+                doubt.add(extra)  # .dfm/recurso de unit mantida por dúvida (se outro arquivo o citar, sai abaixo)
             if extra and not in_module(extra):
                 f = files.setdefault(extra, [lbl, "formulário (.dfm)" if extra.lower().endswith(".dfm")
                                              else "recurso da unit", set()])
@@ -194,7 +233,15 @@ def select():
         g["users"] = [n for n in order if n in users.get(g["label"], set())]
     unresolved = [(p["nome"],) + u for p in progs for u in p["cc"]["unresolved"]]
     broken = [(p["nome"],) + b for p in progs for b in p["cc"]["broken"]]
+    # recurso marcado como dúvida que também é citado por arquivo alcançado por fonte compilado deixa de ser dúvida
+    for rel, (lbl, role, us) in files.items():
+        if rel in doubt or in_module(rel):
+            continue
+        for extra in [c26.sibling(index, rel, ".dfm")] + mn.resources(index, rel) + (
+                file_refs(index, rel) if rel.lower().endswith(".dpk") else []):
+            doubt.discard(extra)
     return {"progs": progs, "groups": groups, "files": files, "dpk_edits": dpk_edits, "complements": complements,
+            "whole_only": whole_only, "doubt": doubt,
             "module_files": module_files, "unresolved": unresolved, "broken": broken,
             "users": {k: [n for n in order if n in v] for k, v in users.items()}}
 
@@ -203,6 +250,22 @@ def select():
 
 def trim_note(removed):
     return f" {PFC84_MARK}; {removed} unit(s) não alcançada(s) removida(s) — ver {FOLDER}/{INVENTORY} }}"
+
+
+def drop_contains(text, removed):
+    """PFC-85: pacote sem nenhuma unit alcançada — a cláusula contains inteira vira comentário (uma cláusula contains
+    vazia não é sintaxe válida). requires e as diretivas {$R} ficam como no original."""
+    m = re.search(r"^[ \t]*contains\b", text, re.I | re.M)
+    if not m:
+        raise SystemExit("contains não encontrado")
+    end = text.index(";", m.end())
+    names = [mm.group(1) for raw in text[m.end():end].split(",") if (mm := re.match(r"\s*([\w.]+)", raw))]
+    note = (f"{PFC85_MARK}; {removed} unit(s) não alcançada(s) removida(s): {', '.join(names)} — ver "
+            f"{FOLDER}/{INVENTORY} }}")
+    out = text[:m.start()] + note + text[end + 1:]
+    if c26.parse_units_clause(c26.clause(out, "contains")) or c26.clause(out, "requires") != c26.clause(text, "requires"):
+        raise SystemExit("contains retirado diverge")
+    return out
 
 
 def build_groups(present):
@@ -225,7 +288,9 @@ def write_folder(sel):
     for dpk, keep in sel["dpk_edits"].items():
         raw = (REPO / dpk).read_bytes().decode("cp1252")
         _, contains = c26.parse_dpk(dpk)
-        out = mn.trim_contains(raw, keep, len(contains) - len(keep), note=trim_note(len(contains) - len(keep)))
+        removed = len(contains) - len(keep)
+        out = (mn.trim_contains(raw, keep, removed, note=trim_note(removed)) if keep
+               else drop_contains(raw, removed))
         (dest / dpk).write_bytes(out.encode("cp1252"))
     for bpg, (text, _, _) in build_groups({rel.lower() for rel in sel["files"]}).items():
         (dest / bpg).write_bytes(text.encode("cp1252"))
@@ -279,6 +344,9 @@ def folder_analysis(root):
                 for unit, path in info["contains"]:
                     if not (path and c26.resolve(index, base, path)):
                         problems.append(f"{p['nome']}: {info['dpk']} contains {unit} in '{path}' sem arquivo")
+                for path in FILE_RE.findall(c26.read(info["dpk"])):
+                    if not c26.resolve(index, base, path):
+                        problems.append(f"{p['nome']}: {info['dpk']} {{%File '{path}'}} sem arquivo")
             for src, unit, target, compiled in p["cc"]["unresolved"]:
                 if compiled:
                     problems.append(f"{p['nome']}: {src} uses {unit} → {target} (fora da pasta)")
@@ -328,7 +396,7 @@ def validate_folder(sel, progs_n, problems):
     if n_mod != EXPECTED_MODULE_FILES:
         errors.append(f"módulos com {n_mod} arquivos versionados; esperado {EXPECTED_MODULE_FILES}")
     # AC3: só arquivos selecionados (dependências) fora das pastas dos módulos
-    allowed = set(sel["files"]) | set(TOP_BPG) | {INVENTORY, CSV_FILE}
+    allowed = set(sel["files"]) | set(TOP_BPG) | {INVENTORY, CSV_FILE, REPORT}
     for q in root.rglob("*"):
         if q.is_file():
             rel = q.relative_to(root).as_posix()
@@ -369,6 +437,8 @@ def validate_folder(sel, progs_n, problems):
         if po["cc"]["broken"] != pn["cc"]["broken"]:
             errors.append(f"{po['nome']}: caminhos do .dpr diferentes do repositório")
     # AC5
+    if not (root / REPORT).is_file():
+        errors.append(f"relatório da revisão {REPORT} ausente")
     for e in changed_outside():
         errors.append(f"arquivo fora de '{FOLDER}' e de docs/ alterado: {e}")
     return errors
@@ -428,9 +498,10 @@ def render_inventory(sel, counts, bpgs):
     progs = sel["progs"]
     L = []
     a = L.append
-    a(f"# {FOLDER} — inventário (PFC-84)")
+    a(f"# {FOLDER} — inventário (PFC-84, revisado no PFC-85)")
     a("")
-    a(f"> PFC-84 · Gerado por `{SCRIPT} --write` — não editar manualmente.")
+    a(f"> PFC-84 / PFC-85 · Gerado por `{SCRIPT} --write` — não editar manualmente.")
+    a(f"> Relatório da revisão PFC-85 (remoções, reduções, dúvidas, pré-requisitos, validações): `{REPORT}`.")
     a(f"> Conferência: `python3 -B {SCRIPT} --check`.")
     a("> Modelo: pasta \"Migração NEXUS\" (PFC-75, `docs/tools/migracao_nexus.py`); fechamento de dependências do PFC-26")
     a("> (`docs/tools/contagem_docs1.py`); regras de contagem de linhas do PFC-18 (`docs/tools/contagem_delphi5.py`).")
@@ -504,7 +575,9 @@ def render_inventory(sel, counts, bpgs):
     a("  alcançada pelo fechamento de compilação).")
     a("* **Units copiadas** — units do `contains` (ou do `.exe`) alcançadas pelo fechamento de compilação dos dois programas;")
     a("  **implícitas** — units fora do `contains` importadas por estarem no `uses` de uma unit copiada;")
-    a("  **removidas** — units do `contains` que nenhum dos dois programas alcança (não copiadas).")
+    a("  **removidas** — units do `contains` que nenhum dos dois programas alcança (não copiadas). Desde o PFC-85 não há")
+    a("  regra de pacote inteiro: um pacote requerido sem nenhuma unit alcançada fica só com o `.dpk` e os arquivos que ele")
+    a("  cita (seção 5).")
     a("* **Linhas** — arquivos `.pas`/`.dfm`/`.dpk` copiados, inteiros (regras de contagem do PFC-18).")
     a("")
     a("| # | Dependência | Tipo | Pasta | Usado por | Units copiadas | Implícitas | Removidas | Arquivos copiados | Fontes contados | Linhas totais | Linhas de código |")
@@ -568,12 +641,31 @@ def render_inventory(sel, counts, bpgs):
     if not sel["complements"]:
         a("| — | — | — | — |")
     a("")
+    a("### 4.1 Units mantidas por dúvida (PFC-85)")
+    a("")
+    a("Units de dependência alcançadas **só** por fontes das pastas dos módulos que o `.dpr` não compila (sobras/versões")
+    a("antigas, que também entram inteiras por fazerem parte do módulo). Não são necessárias para compilar `Contab.exe` e")
+    a("`Emprestimo.exe`, mas foram mantidas porque esses fontes são parte do módulo e podem voltar a ser usados — questão")
+    a(f"em aberto registrada em `{REPORT}` (coluna `observacao` do CSV).")
+    a("")
+    a("| Arquivo | Dependência |")
+    a("|---|---|")
+    doubt_units = sorted((r for r in sel["doubt"] if r.lower().endswith(".pas")), key=str.lower)
+    for rel in doubt_units:
+        a(f"| `{rel}` | `{sel['files'][rel][0]}` |")
+    if not doubt_units:
+        a("| — | — |")
+    a("")
     a("## 5. Alterações em relação aos originais")
     a("")
     a("Todos os arquivos são cópias byte a byte, exceto:")
     a("")
     for g in groups:
-        if g["dpk"] in sel["dpk_edits"]:
+        if g["dpk"] in sel["dpk_edits"] and g.get("emptied"):
+            a(f"* `{g['dpk']}` — cláusula `contains` retirada: nenhuma das {len(g['dropped'])} units é alcançada "
+              "(comentário PFC-85 no arquivo; `requires` e `{$R}` inalterados, porque o pacote continua em "
+              "`Packages=`/`requires`) (PFC-85).")
+        elif g["dpk"] in sel["dpk_edits"]:
             a(f"* `{g['dpk']}` — `contains` reduzido a {len(g['kept'])} de {len(g['kept']) + len(g['dropped'])} units "
               "(comentário PFC-84 no arquivo; `requires` inalterado).")
     for bpg, (_, keep, removed) in bpgs.items():
@@ -609,8 +701,8 @@ def render_inventory(sel, counts, bpgs):
     a("* Todos os demais módulos e pacotes do sistema (ex.: `FOLHA` (exceto os arquivos citados na seção 1.1), `CPAGAR`,")
     a("  `CRECEBER`, `ORCAMENTO`, `CFINAN`, `INVESTIMENTOS`, `BENEFICIOPREV`, `CONTRIBUICAOPREV` ...) e os demais grupos de")
     a("  build (`Contábeis.bpg`, `Previdenciario.bpg`, `CapCar.bpg` ...).")
-    a("* A aplicação web `FUNCEF.WebEmprestimo` (.NET Framework 4.8, contada no PFC-20): nesta entrega \"módulo EMPRESTIMO\"")
-    a("  são as pastas Delphi `EMPRESTIMO/` e `EMPRESTIMOBPL/` (ponto em aberto com o solicitante).")
+    a("* A aplicação web `FUNCEF.WebEmprestimo` (.NET Framework 4.8, contada no PFC-20) e qualquer outro código .NET:")
+    a("  \"módulo EMPRESTIMO\" são só as pastas Delphi `EMPRESTIMO/` e `EMPRESTIMOBPL/` (escopo confirmado no PFC-85).")
     a("* VCL/RTL da Borland e componentes de terceiros (Developer Express, InfoPower, ReportBuilder, QuickReport, TeeChart,")
     a("  Indy, Multilizer, Toolbar97, Halcyon, 1stClass ...): pré-requisitos do ambiente Delphi 5, não código a migrar")
     a("  (mesmo recorte do PFC-26/PFC-75). Continuam citados em `Packages=`/`requires`.")
@@ -621,8 +713,9 @@ def render_inventory(sel, counts, bpgs):
     a("")
     a("* A alcançabilidade é estática (cláusulas `uses`). Uma unit removida de um pacote cujo `initialization` registrasse")
     a("  classes usadas só por nome (`FindClass`/`GetClass`) não seria vista.")
-    a("* Dependências entram só com as units alcançadas pelos dois módulos (mesma regra do PFC-75); os módulos CONTAB e")
-    a("  EMPRESTIMO entram inteiros.")
+    a("* Dependências entram só com as units alcançadas pelos dois módulos; os módulos CONTAB e EMPRESTIMO entram")
+    a("  inteiros. Diferente do PFC-75/PFC-84, um pacote requerido sem unit alcançada não é copiado inteiro (PFC-85).")
+    a("* Não há ambiente Delphi 5 nesta validação: compilação e execução não foram testadas (só análise estática).")
     a("")
     a("## 9. Como reproduzir")
     a("")
@@ -644,11 +737,16 @@ def render_csv(sel, counts):
         if rel in sel["dpk_edits"]:
             role += " — contains reduzido (PFC-84)"
         tot, code, reason = counts[rel]
+        if rel in sel["dpk_edits"] and not sel["dpk_edits"][rel]:
+            role = role.replace("contains reduzido (PFC-84)", "contains retirado: nenhuma unit alcançada (PFC-85)")
+        tot, code, reason = counts[rel]
         users = [p["nome"] for p in sel["progs"] if p["nome"] in us]
-        w.writerow(["copiado", rel, lbl, role, "/".join(users), "" if reason else tot, "" if reason else code, reason])
+        obs = "; ".join(x for x in (reason, PFC85_DOUBT if rel in sel["doubt"] else "") if x)
+        w.writerow(["copiado", rel, lbl, role, "/".join(users), "" if reason else tot, "" if reason else code, obs])
     for g in sel["groups"]:
         for unit, rel in g["dropped"]:
-            w.writerow(["removido (unit não alcançável)", rel, g["label"], "unit", "", "", "", ""])
+            w.writerow(["removido (unit não alcançável)", rel, g["label"], "unit", "", "", "",
+                        PFC85_WHOLE if rel in sel["whole_only"] else ""])
     return buf.getvalue()
 
 
@@ -703,7 +801,8 @@ def main():
         return 1
     n_mod = sum(len(v) for v in sel["module_files"].values())
     print(f"Validação OK: {n_mod} arquivos dos 3 módulos íntegros; {len(sel['groups'])} dependências; 0 referências "
-          "próprias (uses/requires/contains/in 'caminho') fora da pasta; inventário confere com o conteúdo da pasta.")
+          "próprias (uses/requires/contains/in 'caminho'/{%File}) fora da pasta; inventário confere com o conteúdo da "
+          "pasta.")
     return 0
 
 

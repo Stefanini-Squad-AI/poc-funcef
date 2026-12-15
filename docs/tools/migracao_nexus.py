@@ -128,7 +128,7 @@ def top_folder(rel):
     return "/".join(parts[:2] if parts[0] == "cm" else parts[:1]) + "/"
 
 
-def compile_closure(index, p, module_files, own_names):
+def compile_closure(index, p, module_files, own_names, whole_packages=True):
     """Fechamento de compilação de um programa, seguindo as cláusulas uses (interface e implementation) de forma
     transitiva. Fase 1 (compilado): a partir do .dpr (inclusive os itens "X in 'caminho'") e dos .dpk da pasta do
     módulo. Fase 2: demais fontes da pasta do módulo (mesmas sementes do PFC-44, para a pasta reproduzir o estudo).
@@ -136,6 +136,8 @@ def compile_closure(index, p, module_files, own_names):
     que não estão no contains de nenhum pacote nem no SearchPath (o Delphi as acha pelo Library Path). Elas são
     resolvidas por COMPLEMENTS, pela pasta do fonte que as usa, por arquivo único na pasta-raiz do fonte (ex.:
     CM/CMADMPREV) ou por arquivo único nas pastas dos pacotes próprios do programa.
+    `whole_packages=False` (PFC-85) desliga a regra "pacote próprio sem nenhuma unit alcançada fica inteiro": só entram
+    units alcançadas por cláusulas uses/contains/"in 'caminho'"; o padrão (True) é o comportamento do PFC-75.
     Retorna {"files", "compiled", "implicit": {rel: (unit, quem usa)}, "unresolved", "broken"}."""
     fmap = program_map(index, p, module_files)
     roots = tuple(sorted({c26.package_folder(i["dpk"]).lower() + "/" for i in p["closure"].values() if i["own"]}
@@ -203,6 +205,8 @@ def compile_closure(index, p, module_files, own_names):
             push(rel)
     while True:
         drain()
+        if not whole_packages:
+            break
         # pacote próprio sem nenhuma unit alcançada fica inteiro (o requires continua válido): as suas units
         # também precisam compilar.
         added = False
