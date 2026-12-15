@@ -316,8 +316,9 @@ def select():
 
 # ── Escrita da pasta ─────────────────────────────────────────────────────────────────────────────
 
-def trim_contains(text, keep, removed):
-    """Reescreve a cláusula contains de um .dpk mantendo só as units de `keep` (formatação original)."""
+def trim_contains(text, keep, removed, note=None):
+    """Reescreve a cláusula contains de um .dpk mantendo só as units de `keep` (formatação original).
+    `note`: comentário gravado na linha do contains (padrão: marca PFC-75; o PFC-84 passa a sua)."""
     m = re.search(r"^\s*contains\b", text, re.I | re.M)
     if not m:
         raise SystemExit("contains não encontrado")
@@ -331,7 +332,8 @@ def trim_contains(text, keep, removed):
         if mm and mm.group(1).lower() in keep:
             kept.append(raw.strip())
     # comentário na própria linha do contains: o arquivo não ganha linha nova
-    note = f" {PFC75_MARK}; {removed} unit(s) não alcançada(s) removida(s) — ver Migração NEXUS/{INVENTORY} }}"
+    if note is None:
+        note = f" {PFC75_MARK}; {removed} unit(s) não alcançada(s) removida(s) — ver Migração NEXUS/{INVENTORY} }}"
     out = text[:start] + note + nl + ("," + nl).join("  " + k for k in kept) + text[end:]
     got = {u for u, _ in c26.parse_units_clause(c26.clause(out, "contains"))}
     if got != keep:
