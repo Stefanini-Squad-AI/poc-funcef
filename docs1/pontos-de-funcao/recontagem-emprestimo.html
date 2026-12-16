@@ -13,9 +13,11 @@
   <p>Contagem independente e rastreável do módulo Empréstimo. A única evidência funcional é a pasta segregada <code>Módulos Contab-Emprestimo/</code>.</p>
 </header>
 <nav>
-  <a href="index.html#recontagem-emprestimo-contab">🔁 Recontagem Emprestimo/Contab</a>
+  <a href="../recontagem-emprestimo-contab/index.html">🔁 Recontagem Emprestimo/Contab</a>
+  <a href="../recontagem-emprestimo-contab/recontagem-emprestimo-contab.html">📊 Consolidado CONTAB + EMPRÉSTIMO</a>
   <a href="recontagem-emprestimo.html">💰 Recontagem EMPRÉSTIMO</a>
-  <a href="recontagem-contab.html">📒 Recontagem CONTAB</a>
+  <a href="../recontagem-emprestimo-contab/recontagem-contab-pfc87.html">📒 Recontagem CONTAB (PFC-87)</a>
+  <a href="recontagem-contab.html">📒 CONTAB anterior (PFC-86)</a>
   <a href="metodologia.html">📜 Metodologia da contagem</a>
   <a href="index.html">📐 Function Points</a>
   <a href="../index.html">⬅ Voltar ao Blueprint</a>
@@ -28,7 +30,7 @@
 <tr><th>Evidência</th><td>Somente <code>Módulos Contab-Emprestimo/</code> (pasta do PFC-84/PFC-85). 322 units do próprio módulo são alcançadas pela compilação do <code>.dpr</code>, de acordo com o fechamento de <code>uses</code> feito nesta contagem.</td></tr>
 <tr><th>Método</th><td>SFP: <strong>SFP = PE × 4,6 + AL × 7</strong> (ver <a href="metodologia.html">Metodologia</a>). Não se usam tipos ou pesos da APF tradicional.</td></tr>
 <tr><th>Total exibido no topo</th><td><strong>Total comprovado</strong>. O total potencial (comprovado + inferido) e as pendências vêm separados.</td></tr>
-<tr><th>Outra fronteira</th><td>Contada à parte em <a href="recontagem-contab.html">Recontagem CONTAB</a>. A soma das duas está no <a href="index.html#recontagem-emprestimo-contab">portal</a>.</td></tr>
+<tr><th>Outra fronteira</th><td>Contada à parte em <a href="recontagem-contab.html">Recontagem CONTAB</a>. A soma das duas está no <a href="../recontagem-emprestimo-contab/recontagem-emprestimo-contab.html">consolidado CONTAB + EMPRÉSTIMO</a>.</td></tr>
 </tbody></table></div>
 </section>
 <section id="resumo"><div class="section-title">2. Resumo executivo</div>
@@ -325,7 +327,7 @@
 <section id="integracoes"><div class="section-title">7. Integrações e dupla contagem</div>
 <div class="note"><p><strong>Fronteiras independentes.</strong> EMPRÉSTIMO e CONTAB foram contados cada um na sua fronteira. Um mesmo grupo de dados pode aparecer nas duas contagens. A soma no portal é aritmética, sem eliminar sobreposições.</p></div>
 <div class="table-wrap"><table><thead><tr><th>#</th><th>Integração</th><th>Descrição</th><th>Evidência</th></tr></thead><tbody><tr><td><code>I1</code></td><td>EMPRÉSTIMO → CONTAB: contabilização em lote</td><td>As 7 contabilizações em lote (concessões, prestações, amortizações, quitações, encargos, atualização diária e ajustes) geram planilhas e lançamentos contábeis. As 7 opções de desfazer excluem essas planilhas.</td><td><code>EMPRESTIMOBPL/Integra/Source/UIntegraEmptmo.pas (TCtrlLancamento.InsereLancaContab; CM.PCK_EMPRESTIMO.PR_GRAVA_PLANILHA / PR_PREPARA_CONTABILIZACAO); EMPRESTIMOBPL/Integra/Source/DIntegraEmptmo.dfm (qryExcluiPlanilha); CMCONTABOBJ50/CtrlObjects/uCtrlLancamento.pas</code></td></tr><tr><td><code>I2</code></td><td>Pacote compartilhado CMContabObj50</td><td>Os dois programas compilam o mesmo pacote de objetos contábeis (lançamento, plano de contas, período, histórico, subconta, segregação). É código compartilhado, não função adicional; o pacote não foi contado como fronteira.</td><td><code>CMCONTABOBJ50/Package/CMContabObj50.dpk; Packages= em CONTAB/Fontes/Contab.dof e EMPRESTIMO/Fontes/emprestimo.dof (o EMPRÉSTIMO o recebe via requires dos pacotes EMPRESTIMOBPL)</code></td></tr><tr><td><code>I3</code></td><td>EMPRÉSTIMO lê o plano de contas do CONTAB</td><td>Consulta de plano de contas e filtros de conta contábil pelo plano vigente do CONTAB.</td><td><code>EMPRESTIMOBPL/Objetos/Source/BPlanoConta.pas; EMPRESTIMO/Fontes/FPrincipal.pas (dtmMS.MS_CContabil.Filtro … Modulo.iPlano)</code></td></tr><tr><td><code>I4</code></td><td>Parametrização contábil no EMPRÉSTIMO</td><td>O EMPRÉSTIMO mantém a ligação plano previdenciário × entidade contábil (PLANPREVXCONTABIL) e os parâmetros de integração por item (PARAMINTEGRAEP). Esses dados decidem as contas usadas na contabilização.</td><td><code>EMPRESTIMO/Fontes/FCadPlanPrevXContabil.pas; EMPRESTIMO/Fontes/FCadParamIntegraRec.pas</code></td></tr><tr><td><code>I5</code></td><td>Conciliação contábil a partir do EMPRÉSTIMO</td><td>Os relatórios de análise e conciliação contábil do EMPRÉSTIMO leem planilhas e lançamentos do CONTAB e os comparam com a movimentação do contrato.</td><td><code>EMPRESTIMO/Fontes/dRelConciliaContab*.pas/.dfm; EMPRESTIMO/Fontes/dRelAnaliseContabil.pas; EMPRESTIMO/Fontes/dRelConferePlanilha.pas</code></td></tr><tr><td><code>I6</code></td><td>CONTAB integra planilhas de qualquer origem</td><td>A integração por dia ou por planilha do CONTAB processa as planilhas existentes, inclusive as geradas pelo EMPRÉSTIMO (inferido: não há filtro de origem que exclua o EMPRÉSTIMO).</td><td><code>CONTAB/FontesMT/FIntegraDiasMT.pas; CONTAB/FontesMT/FIntegraPlanilhasMT.pas; CONTAB/CtrlObjects/uCtrlProcessaContab.pas</code></td></tr></tbody></table></div>
-<p>Arquivos lógicos com risco de dupla contagem entre os dois módulos: ver a tabela consolidada no <a href="index.html#recontagem-emprestimo-contab">portal</a>.</p>
+<p>Arquivos lógicos com risco de dupla contagem entre os dois módulos: ver a tabela no <a href="../recontagem-emprestimo-contab/recontagem-emprestimo-contab.html#s3-integracoes">consolidado CONTAB + EMPRÉSTIMO</a>.</p>
 </section>
 <section id="pendencias"><div class="section-title">8. Pendências (28 itens — fora dos totais)</div>
 <div class="table-wrap"><table>
