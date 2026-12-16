@@ -23,7 +23,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <AppShell
       menu={menuConfig}
       app={{
-        name: 'POC Contabilidad',
+        name: 'POC Contabilidade',
         version: envClient.NEXT_PUBLIC_APP_VERSION,
       }}
       systems={MOCK_SYSTEMS}

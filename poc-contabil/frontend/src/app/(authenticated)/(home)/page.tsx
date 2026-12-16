@@ -10,7 +10,7 @@ export default function HomePage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <h1 className="mb-2 text-4xl font-bold">POC Contabilidad</h1>
+        <h1 className="mb-2 text-4xl font-bold">POC Contabilidade</h1>
         <p className="text-muted-foreground text-lg">
           Migração Delphi 5 → .NET 10 + React 19 com FUNCEF
         </p>
