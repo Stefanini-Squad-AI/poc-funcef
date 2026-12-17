@@ -1,0 +1,865 @@
+#!/usr/bin/env python3
+"""PFC-92 — Quantidade de linhas do módulo CONTAB e das suas dependências (sem duplicidade).
+
+Uso (a partir da raiz do repositório):
+    python3 -B docs/tools/contagem_linhas_contab.py            # imprime o resumo da contagem
+    python3 -B docs/tools/contagem_linhas_contab.py --write    # (re)gera a página e o CSV por arquivo
+    python3 -B docs/tools/contagem_linhas_contab.py --check    # recontagem independente: página e CSV idênticos
+
+Saídas:
+    docs1/recontagem-emprestimo-contab/quantidade-linhas-contab.html          página de detalhes
+    docs1/recontagem-emprestimo-contab/quantidade-linhas-contab-arquivos.csv  uma linha por arquivo contado
+    docs1/recontagem-emprestimo-contab/index.html                             item "Quantidade de linhas — Contab"
+
+Escopo de leitura: SÓ a pasta "Módulos Contab-Emprestimo". Nenhum arquivo de fora dela é lido e nenhum número de
+documentação (INVENTARIO.md, inventario-arquivos.csv, REVISAO-PFC-85.md, página da Migração NEXUS) é usado. Links
+simbólicos não são seguidos. Deste repositório só se reaproveita CÓDIGO: as regras de classificação de linhas e o
+leitor de cláusulas de docs/tools/contagem_linhas_nexus.py (PFC-81), para a contagem ser comparável.
+
+Como a pasta contém também o EMPRÉSTIMO, a contagem NÃO é o total da pasta: entra só o que tem vínculo com
+CONTAB/Fontes/Contab.dpr, em duas fases, até não surgirem novos arquivos:
+
+  Fase 1 — programa:
+    * Contab.dpr;
+    * units da cláusula uses do .dpr ("X in 'caminho'", caminho relativo ao .dpr);
+    * uses (interface e implementation) de cada unit alcançada, de forma transitiva;
+    * {$I arquivo}/{$INCLUDE arquivo} e o .dfm de mesmo nome das units que têm {$R *.DFM}.
+  Fase 2 — pacotes do programa (o .dof tem UsePackages=1):
+    * pacotes da linha Packages= de Contab.dof que têm .dpk na pasta e, recursivamente, os da cláusula requires;
+    * units da cláusula contains desses .dpk e o respectivo fechamento (uses, {$I}, .dfm).
+
+Resolução de um nome de unit (ordem do compilador; maiúsculas/minúsculas indiferentes, como no Windows):
+    1. caminho explícito ("in 'caminho'") no próprio fonte;  2. unit declarada no Contab.dpr;
+    3. pasta do programa (CONTAB/Fontes);                     4. unit de um pacote do programa (contains);
+    5. pasta do fonte que faz a referência;                   6. único arquivo com esse nome em toda a pasta.
+  Mais de um candidato no mesmo passo = ambiguidade: nenhum é escolhido nem contado; o caso é listado na página.
+  Nenhum candidato = dependência não localizada na pasta (VCL/RTL do Delphi, componentes de terceiros etc.): listada.
+
+Contagem: fontes Delphi em texto (.pas, .dfm texto, .inc, .dpr, .dpk); branco / comentário / código pelas regras do
+PFC-81; cada arquivo físico (caminho real resolvido) uma única vez; .dfm binário não é contado (listado).
+"""
+import argparse
+import csv
+import html
+import io
+import os
+import re
+import sys
+from collections import defaultdict, deque
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import contagem_linhas_nexus as nx  # noqa: E402  (só código: regras de contagem e leitor de cláusulas)
+
+REPO = Path(__file__).resolve().parents[2]
+FOLDER_NAME = "Módulos Contab-Emprestimo"
+FOLDER = REPO / FOLDER_NAME
+OUT_DIR = REPO / "docs1" / "recontagem-emprestimo-contab"
+PAGE = OUT_DIR / "quantidade-linhas-contab.html"
+CSV_FILE = OUT_DIR / "quantidade-linhas-contab-arquivos.csv"
+INDEX = OUT_DIR / "index.html"
+INDEX_ITEM = re.compile(r'<li><a href="quantidade-linhas-contab\.html">.*?</li>\n')
+MODULE = "CONTAB"
+ENTRY = "CONTAB/Fontes/Contab.dpr"
+DOF = "CONTAB/Fontes/Contab.dof"
+SOURCE_EXT = nx.SOURCE_EXT
+PASCAL_EXT = nx.PASCAL_EXT
+KEYS = ("total", "blank", "comment", "code")
+
+LINKS = [  # (código, rótulo) — na ordem em que os vínculos são procurados
+    ("programa", "Programa <code>Contab.dpr</code> (ponto de entrada)"),
+    ("dpr", "Units declaradas no <code>Contab.dpr</code> (<code>uses X in 'caminho'</code>) e seus <code>.dfm</code>"),
+    ("uses", "Alcançados a partir do programa por <code>uses</code> / <code>{$I}</code> / <code>.dfm</code> "
+             "(transitivo)"),
+    ("pacote", "Pacotes do programa (<code>Packages=</code> do <code>Contab.dof</code> e <code>requires</code>): "
+               "arquivos <code>.dpk</code>"),
+    ("contains", "Units dos pacotes do programa (<code>contains</code>) não alcançadas por <code>uses</code> a partir "
+                 "do programa, e o que elas referenciam"),
+]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Inventário da pasta permitida (nomes apenas; nada é lido aqui)
+# ---------------------------------------------------------------------------------------------------------------
+def rel(p):
+    return p.relative_to(FOLDER).as_posix()
+
+
+def top_folder(r):
+    return r.split("/", 1)[0] if "/" in r else "(raiz)"
+
+
+def scan():
+    files, skipped_links = [], []
+    for dirpath, dirnames, filenames in os.walk(FOLDER, followlinks=False):
+        for d in list(dirnames):
+            if (Path(dirpath) / d).is_symlink():
+                skipped_links.append(rel(Path(dirpath) / d))
+                dirnames.remove(d)
+        dirnames.sort()
+        for name in sorted(filenames):
+            p = Path(dirpath) / name
+            if p.is_symlink():
+                skipped_links.append(rel(p))
+                continue
+            files.append(p)
+    return files, skipped_links
+
+
+def is_binary_dfm(p):
+    head = p.read_bytes()[:4]
+    return head[:1] == b"\xff" or head == b"TPF0"
+
+
+def directives(text):
+    """Arquivos citados por {$R ...} (recursos) e se há {$R *.DFM} — fora de comentários e strings."""
+    res, has_dfm = [], False
+    for m in nx.TOKEN.finditer(text):
+        t = m.group(0)
+        if t.startswith("{$"):
+            body = t[2:-1]
+        elif t.startswith("(*$"):
+            body = t[3:-2]
+        else:
+            continue
+        mr = re.match(r"(?i)(?:R|RESOURCE)\s+(\S.*)$", body.strip())
+        if mr:
+            name = mr.group(1).strip().strip("'").split()[0].strip("'")
+            if name.lower() == "*.dfm":
+                has_dfm = True
+            else:
+                res.append(name)
+    return res, has_dfm
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Levantamento das dependências
+# ---------------------------------------------------------------------------------------------------------------
+class Analysis:
+    def __init__(self, files):
+        self.files = files
+        self.by_path = {}
+        collisions = defaultdict(list)
+        for p in files:
+            collisions[rel(p).lower()].append(p)
+        self.case_collisions = sorted(k for k, v in collisions.items() if len(v) > 1)
+        for k, v in collisions.items():
+            if len(v) == 1:
+                self.by_path[k] = v[0]
+        self.units = defaultdict(list)     # nome da unit -> .pas
+        self.dpks = defaultdict(list)      # nome do pacote -> .dpk
+        self.by_name = defaultdict(list)   # nome do arquivo -> arquivos
+        for p in files:
+            ext = p.suffix.lower()
+            self.by_name[p.name.lower()].append(p)
+            if ext == ".pas":
+                self.units[p.stem.lower()].append(p)
+            elif ext == ".dpk":
+                self.dpks[p.stem.lower()].append(p)
+        self.entry = self.by_path[ENTRY.lower()]
+        self.project_dir = self.entry.parent
+        self.cache = {}
+        self.link = {}            # arquivo -> (código do vínculo, texto da evidência)
+        self.order = []
+        self.missing_units = defaultdict(set)     # nome -> fontes que referenciam
+        self.missing_pkgs = defaultdict(set)
+        self.missing_paths = []                   # (fonte, tipo, caminho citado)
+        self.ambiguous = {}                       # chave -> (candidatos, fontes)
+        self.resources = {}                       # arquivo não-fonte referenciado -> evidência
+        self.fallback_dir = set()
+        self.fallback_unique = set()
+        self.outside = []                         # referências que apontam para fora da pasta
+        self.dpr_units = {}
+        self.pkg_units = {}
+        self.pkg_conflicts = {}
+        self.packages = []
+
+    # -- leitura --------------------------------------------------------------------------------------------
+    def parse(self, p):
+        if p not in self.cache:
+            text = nx.read_text(p)
+            items, includes = nx.clauses(p)
+            res, has_dfm = directives(text)
+            self.cache[p] = (items, includes, res, has_dfm)
+        return self.cache[p]
+
+    def path(self, base, target, kind):
+        """Caminho citado em um fonte -> arquivo da pasta (ou None). Nunca sai da pasta permitida."""
+        t = target.replace("\\", "/")
+        m = re.match(r"(?i)^[a-z]:/projetoscm5/(.*)$", t)
+        if m:
+            parts = [x for x in m.group(1).split("/") if x not in ("", ".")]
+        elif re.match(r"(?i)^[a-z]:/", t) or t.startswith("/"):
+            self.outside.append((rel(base), kind, target))
+            return None
+        else:
+            parts = list(base.parent.relative_to(FOLDER).parts)
+            for x in t.split("/"):
+                if x in ("", "."):
+                    continue
+                if x == "..":
+                    if not parts:
+                        self.outside.append((rel(base), kind, target))
+                        return None
+                    parts.pop()
+                else:
+                    parts.append(x)
+        return self.by_path.get("/".join(parts).lower())
+
+    # -- resolução ------------------------------------------------------------------------------------------
+    def note_ambiguous(self, key, cands, base):
+        c, srcs = self.ambiguous.setdefault(key, (sorted(rel(x) for x in cands), set()))
+        srcs.add(rel(base))
+
+    def unit(self, base, name, in_path):
+        key = name.lower()
+        if in_path:
+            p = self.path(base, in_path, "uses in")
+            if p:
+                return p
+            self.missing_paths.append((rel(base), "uses … in", f"{name} in '{in_path}'"))
+        if key in self.dpr_units:
+            return self.dpr_units[key]
+        cands = self.units.get(key, [])
+        if not cands:
+            self.missing_units[name.lower()].add(rel(base))
+            return None
+        sel = [c for c in cands if c.parent == self.project_dir]
+        if len(sel) == 1:
+            return sel[0]
+        if key in self.pkg_conflicts:
+            self.note_ambiguous(f"unit {key} (contida em mais de um pacote)", self.pkg_conflicts[key], base)
+            return None
+        if key in self.pkg_units:
+            return self.pkg_units[key]
+        sel = [c for c in cands if c.parent == base.parent]
+        if len(sel) == 1:
+            self.fallback_dir.add(rel(sel[0]))
+            return sel[0]
+        if len(cands) == 1:
+            self.fallback_unique.add(rel(cands[0]))
+            return cands[0]
+        self.note_ambiguous(f"unit {key}", cands, base)
+        return None
+
+    def package(self, base, name):
+        cands = self.dpks.get(name.lower(), [])
+        if not cands:
+            shown = next((k for k in self.missing_pkgs if k.lower() == name.lower()), name)
+            self.missing_pkgs[shown].add(rel(base))
+            return None
+        if len(cands) > 1:
+            self.note_ambiguous(f"pacote {name.lower()}", cands, base)
+            return None
+        return cands[0]
+
+    def include(self, base, name):
+        p = self.path(base, name, "{$I}")
+        if p:
+            return p
+        cands = self.by_name.get(Path(name.replace("\\", "/")).name.lower(), [])
+        sel = [c for c in cands if c.parent == self.project_dir] or cands
+        if len(sel) == 1:
+            self.fallback_unique.add(rel(sel[0]))
+            return sel[0]
+        if sel:
+            self.note_ambiguous(f"include {name.lower()}", sel, base)
+        else:
+            self.missing_paths.append((rel(base), "{$I}", name))
+        return None
+
+    # -- percurso -------------------------------------------------------------------------------------------
+    def add(self, p, code, evidence, queue):
+        if p is None or p in self.link:
+            return
+        self.link[p] = (code, evidence)
+        self.order.append(p)
+        queue.append(p)
+
+    def expand(self, f, code, queue):
+        items, includes, res, has_dfm = self.parse(f)
+        ext = f.suffix.lower()
+        for kw, name, in_path in items:
+            if kw == "requires":
+                continue  # tratado no fechamento de pacotes
+            if kw == "contains":
+                continue  # idem (as units entram como semente da fase 2)
+            self.add(self.unit(f, name, in_path), code, f"uses em {rel(f)}", queue)
+        for inc in includes:
+            self.add(self.include(f, inc), code, f"{{$I {inc}}} em {rel(f)}", queue)
+        if has_dfm and ext == ".pas":
+            d = self.by_path.get(rel(f.with_suffix(".dfm")).lower())
+            if d is None:
+                self.missing_paths.append((rel(f), "{$R *.DFM}", f.stem + ".dfm"))
+            else:
+                self.add(d, self.link[f][0], f"{{$R *.DFM}} em {rel(f)}", queue)
+        for r in res:
+            target = (f.stem + r[1:]) if r.startswith("*") else r
+            p = self.path(f, target, "{$R}")
+            if p is None:
+                self.missing_paths.append((rel(f), "{$R}", r))
+            else:
+                self.resources.setdefault(p, f"{{$R {r}}} em {rel(f)}")
+
+    def drain(self, queue, code):
+        while queue:
+            f = queue.popleft()
+            if f.suffix.lower() in PASCAL_EXT:
+                self.expand(f, code, queue)
+
+    def run(self):
+        # Pacotes do programa: Packages= do .dof + requires recursivo (só nomes de pacote; nada contado ainda).
+        dof = self.by_path[DOF.lower()]
+        self.dof_packages = nx.dof_packages(dof)
+        pkg_link, todo = {}, deque()
+        for name in self.dof_packages:
+            p = self.package(dof, name)
+            if p and p not in pkg_link:
+                pkg_link[p] = f"Packages= de {rel(dof)}"
+                todo.append(p)
+        while todo:
+            d = todo.popleft()
+            for kw, name, _ in self.parse(d)[0]:
+                if kw == "requires":
+                    p = self.package(d, name)
+                    if p and p not in pkg_link:
+                        pkg_link[p] = f"requires em {rel(d)}"
+                        todo.append(p)
+        self.packages = sorted(pkg_link, key=rel)
+        contains = []  # (dpk, unit, arquivo)
+        owners = defaultdict(set)
+        for d in self.packages:
+            for kw, name, in_path in self.parse(d)[0]:
+                if kw != "contains":
+                    continue
+                p = self.path(d, in_path, "contains in") if in_path else None
+                if p is None:
+                    c = [x for x in self.units.get(name.lower(), []) if x.parent == d.parent]
+                    p = c[0] if len(c) == 1 else None
+                if p is None:
+                    self.missing_paths.append((rel(d), "contains", f"{name} in '{in_path}'" if in_path else name))
+                    continue
+                contains.append((d, name, p))
+                owners[name.lower()].add(p)
+        for k, v in owners.items():
+            if len(v) == 1:
+                self.pkg_units[k] = next(iter(v))
+            else:
+                self.pkg_conflicts[k] = sorted(v, key=rel)
+
+        # Fase 1 — programa
+        q = deque()
+        self.add(self.entry, "programa", "ponto de entrada (3-Sistemas.bpg: Contab.exe)", q)
+        q.clear()
+        for kw, name, in_path in self.parse(self.entry)[0]:
+            if in_path:
+                p = self.path(self.entry, in_path, "uses in")
+                if p:
+                    self.dpr_units[name.lower()] = p
+        for kw, name, in_path in self.parse(self.entry)[0]:
+            if in_path and name.lower() in self.dpr_units:
+                self.add(self.dpr_units[name.lower()], "dpr", f"uses {name} in '{in_path}' em {ENTRY}", q)
+            elif in_path:
+                self.missing_paths.append((ENTRY, "uses … in", f"{name} in '{in_path}'"))
+        declared = list(q)
+        # .dfm das units declaradas ficam no mesmo vínculo; o restante do fechamento é "uses"
+        for inc in self.parse(self.entry)[1]:
+            self.add(self.include(self.entry, inc), "uses", f"{{$I {inc}}} em {ENTRY}", q)
+        for r in self.parse(self.entry)[2]:
+            target = (self.entry.stem + r[1:]) if r.startswith("*") else r
+            p = self.path(self.entry, target, "{$R}")
+            if p is None:
+                self.missing_paths.append((ENTRY, "{$R}", r))
+            else:
+                self.resources.setdefault(p, f"{{$R {r}}} em {ENTRY}")
+        for kw, name, in_path in self.parse(self.entry)[0]:
+            if not in_path:
+                self.add(self.unit(self.entry, name, None), "uses", f"uses em {ENTRY}", q)
+        del declared
+        self.drain(q, "uses")
+
+        # Fase 2 — pacotes
+        for d in self.packages:
+            self.add(d, "pacote", pkg_link[d], q)
+        q.clear()
+        for d in self.packages:
+            for inc in self.parse(d)[1]:
+                self.add(self.include(d, inc), "contains", f"{{$I {inc}}} em {rel(d)}", q)
+            for r in self.parse(d)[2]:
+                target = (d.stem + r[1:]) if r.startswith("*") else r
+                p = self.path(d, target, "{$R}")
+                if p is None:
+                    self.missing_paths.append((rel(d), "{$R}", r))
+                else:
+                    self.resources.setdefault(p, f"{{$R {r}}} em {rel(d)}")
+        for d, name, p in contains:
+            self.add(p, "contains", f"contains {name} em {rel(d)}", q)
+        self.drain(q, "contains")
+        return self
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Contagem
+# ---------------------------------------------------------------------------------------------------------------
+def zero():
+    return {"files": 0, "total": 0, "blank": 0, "comment": 0, "code": 0}
+
+
+def add(acc, c):
+    acc["files"] += 1
+    for k in KEYS:
+        acc[k] += c[k]
+
+
+def compute():
+    files, skipped_links = scan()
+    a = Analysis(files).run()
+    root = FOLDER.resolve()
+
+    counted, binary_dfm, unreadable, real_seen = {}, [], [], {}
+    for p in a.order:
+        ext = p.suffix.lower()
+        assert ext in SOURCE_EXT, p  # o percurso só alcança fontes; recursos ficam em a.resources
+        rp = p.resolve()
+        assert root in rp.parents, f"fora da pasta permitida: {p}"          # AC1
+        assert rp not in real_seen, f"arquivo físico repetido: {p}"          # AC2
+        real_seen[rp] = p
+        try:
+            if ext == ".dfm" and is_binary_dfm(p):
+                binary_dfm.append(p)
+                continue
+            counted[p] = nx.count_file(p)
+        except OSError as exc:
+            unreadable.append((p, str(exc)))
+
+    total, by_ext, by_folder, by_link = zero(), defaultdict(zero), defaultdict(zero), defaultdict(zero)
+    for p, c in counted.items():
+        add(total, c)
+        add(by_ext[p.suffix.lower()], c)
+        add(by_folder[top_folder(rel(p))], c)
+        add(by_link[a.link[p][0]], c)
+
+    # Conferências (AC2 / AC5)
+    assert len({rel(p).lower() for p in counted}) == len(counted)
+    for c in counted.values():
+        assert c["code"] == c["total"] - c["blank"] - c["comment"]
+    assert total["code"] == total["total"] - total["blank"] - total["comment"]
+    for group in (by_ext, by_folder, by_link):
+        for k in ("files",) + KEYS:
+            assert sum(v[k] for v in group.values()) == total[k]
+    for k in KEYS:
+        assert sum(c[k] for c in counted.values()) == total[k]
+
+    # Arquivos da pasta fora da contagem
+    reached = set(a.order)
+    not_counted = defaultdict(lambda: defaultdict(int))  # motivo -> tipo -> quantidade
+    unlinked_by_folder = defaultdict(zero_unlinked)
+    for p in files:
+        if p in counted:
+            continue
+        ext = p.suffix.lower() or "(sem extensão)"
+        if p in binary_dfm:
+            not_counted["bin"][".dfm (binário)"] += 1
+        elif p in a.resources or rel(p).lower() in (DOF.lower(), DOF.lower()[:-4] + ".cfg"):
+            not_counted["ref"][ext] += 1
+        elif ext in SOURCE_EXT:
+            u = unlinked_by_folder[top_folder(rel(p))]
+            u["files"] += 1
+            u[ext] += 1
+        else:
+            not_counted["other"][ext] += 1
+    assert not (reached - set(counted) - set(binary_dfm) - {p for p, _ in unreadable})
+
+    return {"a": a, "files": files, "counted": counted, "total": total, "by_ext": dict(by_ext),
+            "by_folder": dict(by_folder), "by_link": dict(by_link), "binary_dfm": binary_dfm,
+            "unreadable": unreadable, "skipped_links": skipped_links, "not_counted": not_counted,
+            "unlinked_by_folder": dict(unlinked_by_folder)}
+
+
+def zero_unlinked():
+    d = {"files": 0}
+    d.update({e: 0 for e in SOURCE_EXT})
+    return d
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Saídas
+# ---------------------------------------------------------------------------------------------------------------
+fmt = nx.fmt
+LINK_SHORT = {"programa": "programa", "dpr": "unit do .dpr", "uses": "uses a partir do programa",
+              "pacote": "pacote do programa", "contains": "contains de pacote do programa"}
+
+
+def render_csv(r):
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=";", lineterminator="\n")
+    w.writerow(["arquivo", "pasta", "tipo", "linhas_totais", "brancos", "comentarios", "codigo", "vinculo",
+                "evidencia"])
+    a = r["a"]
+    for p in sorted(r["counted"], key=lambda x: rel(x).lower()):
+        c = r["counted"][p]
+        code, ev = a.link[p]
+        w.writerow([rel(p), top_folder(rel(p)), p.suffix.lower(), c["total"], c["blank"], c["comment"], c["code"],
+                    LINK_SHORT[code], ev])
+    t = r["total"]
+    w.writerow(["TOTAL", "", f"{t['files']} arquivos", t["total"], t["blank"], t["comment"], t["code"], "", ""])
+    return buf.getvalue()
+
+
+def index_item(r):
+    """Item "Quantidade de linhas — Contab" da lista de index.html (mesmo formato do item da Recontagem Nexus)."""
+    t = r["total"]
+    return (f'<li><a href="{PAGE.name}"><strong>Quantidade de linhas — Contab</strong></a>'
+            f'<span class="uc-meta"><code>CONTAB</code> + dependências comprovadas · <strong>{fmt(t["total"])} linhas'
+            f'</strong> ({fmt(t["code"])} de código)</span><span class="uc-meta">Linhas totais, brancos, comentários e '
+            f'código do módulo CONTAB e das dependências alcançadas a partir de <code>Contab.dpr</code> na pasta Módulos '
+            f'Contab-Emprestimo, cada arquivo contado uma única vez (PFC-92).</span></li>\n')
+
+
+def index_with_item(r):
+    text = INDEX.read_text(encoding="utf-8")
+    item = index_item(r)
+    if INDEX_ITEM.search(text):
+        return INDEX_ITEM.sub(lambda m: item, text, count=1)
+    assert text.count("</ul>") == 1, "index.html: lista não encontrada"
+    return text.replace("</ul>", item + "</ul>", 1)
+
+
+def code_list(names):
+    return ", ".join(f"<code>{html.escape(n)}</code>" for n in names)
+
+
+def render(r):
+    a, t, e = r["a"], r["total"], html.escape
+    out = []
+    w = out.append
+    w("""<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quantidade de linhas — Contab — Recontagem Emprestimo/Contab — Blueprint AS-IS</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+<!-- PFC-92 — gerado por docs/tools/contagem_linhas_contab.py --write; não editar manualmente.
+     Conferência: python3 -B docs/tools/contagem_linhas_contab.py --check -->
+<header>
+  <div class="badge">Blueprint AS-IS — Delphi 5 — PFC-92</div>
+  <h1>🧮 Quantidade de linhas — Contab</h1>
+  <p>Linhas de código-fonte do módulo <code>CONTAB</code> (Contabilidade, programa <code>Contab.dpr</code>) e das suas dependências diretas e transitivas encontradas na pasta <code>Módulos Contab-Emprestimo</code>, cada arquivo contado uma única vez.</p>
+</header>
+<nav>
+  <a href="index.html">⬅ Recontagem Emprestimo/Contab</a>
+  <a href="recontagem-emprestimo-contab.html">📊 Consolidado</a>
+  <a href="recontagem-contab-pfc87.html">📒 CONTAB</a>
+  <a href="../pontos-de-funcao/metodologia.html">📜 Metodologia da contagem</a>
+  <a href="../index.html">⬅ Voltar ao Blueprint</a>
+</nav>
+
+<main>
+""")
+    # Totais
+    w('<section id="totais"><div class="section-title">🧮 Totais do CONTAB e dependências</div>\n<div class="stats">\n')
+    for n, label in ((t["total"], "Linhas totais"), (t["blank"], "Linhas em branco"),
+                     (t["comment"], "Linhas de comentário"), (t["code"], "Linhas de código")):
+        w(f'  <div class="stat"><div class="n">{fmt(n)}</div><div class="l">{label}</div></div>\n')
+    w("</div>\n")
+    w(f'<p class="desc">Linhas de código = linhas totais − brancos − comentários: {fmt(t["total"])} − '
+      f'{fmt(t["blank"])} − {fmt(t["comment"])} = <strong>{fmt(t["code"])}</strong>. {fmt(t["files"])} arquivos-fonte '
+      f'contados, cada caminho uma única vez; o total é a soma das linhas de todos os arquivos únicos '
+      f'(<a href="{CSV_FILE.name}">lista por arquivo, CSV</a>).</p>\n')
+    n_all = len(r["files"])
+    w('<div class="note-info"><p><strong>Fonte dos números:</strong> contagem direta dos arquivos da pasta '
+      '<code>Módulos Contab-Emprestimo</code> que têm vínculo com <code>CONTAB/Fontes/Contab.dpr</code>. A pasta contém '
+      f'também o EMPRÉSTIMO, por isso o número <strong>não</strong> é o total da pasta ({fmt(n_all)} arquivos): só '
+      'entram os arquivos alcançados a partir do programa. Nenhum arquivo de fora da pasta foi lido e nenhum número '
+      'de documentação (<code>INVENTARIO.md</code>, <code>inventario-arquivos.csv</code>, '
+      '<code>REVISAO-PFC-85.md</code>) ou da contagem da Migração NEXUS foi usado; nada é estimado. Esta contagem de '
+      'linhas complementa a recontagem SFP (PFC-87) e não altera os totais de pontos de função.</p></div>\n'
+      '</section>\n\n')
+
+    def cells(v, strong=False):
+        s, es = ("<strong>", "</strong>") if strong else ("", "")
+        return "".join(f"<td>{s}{fmt(v[k])}{es}</td>" for k in ("files",) + KEYS)
+
+    head6 = ('<th>Arquivos</th><th>Linhas totais</th><th>Brancos</th><th>Comentários</th><th>Linhas de código</th>'
+             '</tr></thead><tbody>\n')
+    # Por tipo
+    w('<section id="por-tipo"><div class="section-title">📄 Por tipo de arquivo</div>\n<div class="table-wrap"><table>'
+      '<thead><tr><th>Tipo</th>' + head6)
+    for ext in SOURCE_EXT:
+        v = r["by_ext"].get(ext)
+        if v:
+            w(f'<tr><td><code>{ext}</code></td>{cells(v)}</tr>\n')
+    w(f'<tr><td><strong>Total</strong></td>{cells(t, True)}</tr>\n</tbody></table></div>\n')
+    absent = [x for x in SOURCE_EXT if x not in r["by_ext"]]
+    if absent:
+        w(f'<p class="desc">Nenhum arquivo {code_list(absent)} com vínculo com o CONTAB foi encontrado.</p>\n')
+    w('</section>\n\n')
+
+    # Por pasta
+    w('<section id="por-pasta"><div class="section-title">📂 Por pasta (módulo e dependências)</div>\n'
+      '<p class="desc">Cada pasta de primeiro nível de <code>Módulos Contab-Emprestimo</code> com arquivos vinculados '
+      'ao CONTAB; cada arquivo em uma única pasta. De cada pasta entram só os arquivos alcançados — não a pasta '
+      'inteira.</p>\n'
+      '<div class="table-wrap"><table><thead><tr><th>Parcela</th><th>Arquivos</th><th>Linhas totais (Brancos e '
+      'Comentários)</th><th>Linhas de código</th></tr></thead><tbody>\n')
+
+    def row(label, v, strong=False):
+        s, es = ("<strong>", "</strong>") if strong else ("", "")
+        return (f'<tr><td>{s}{label}{es}</td><td>{s}{fmt(v["files"])}{es}</td><td>{s}{fmt(v["total"])}{es} '
+                f'({fmt(v["blank"])} e {fmt(v["comment"])})</td><td>{s}{fmt(v["code"])}{es}</td></tr>\n')
+    deps = sorted(f for f in r["by_folder"] if f != MODULE)
+    dep_total = zero()
+    w(row(f"Módulo <code>{MODULE}</code>", r["by_folder"][MODULE]))
+    for d in deps:
+        w(row(f"Dependência <code>{e(d)}</code>", r["by_folder"][d]))
+        for k in dep_total:
+            dep_total[k] += r["by_folder"][d][k]
+    w(row("Subtotal das dependências (únicas)", dep_total, True))
+    w(row("Total CONTAB + dependências", t, True))
+    w("</tbody></table></div>\n")
+    all_tops = sorted({top_folder(rel(p)) for p in r["files"]} - {"(raiz)"})
+    no_link = [f for f in all_tops if f not in r["by_folder"]]
+    w('<p class="desc">Pastas de <code>Módulos Contab-Emprestimo</code> sem nenhum arquivo vinculado ao CONTAB '
+      f'(0 linha nesta contagem): {code_list(no_link) if no_link else "nenhuma"}.</p>\n</section>\n\n')
+
+    # Por vínculo
+    w('<section id="dependencias"><div class="section-title">🔗 Por vínculo com o CONTAB</div>\n'
+      '<p class="desc">Cada arquivo contado aparece em um único vínculo — o primeiro pelo qual foi alcançado, na ordem '
+      'abaixo. A evidência de cada arquivo (o fonte e a cláusula que o referencia) está na coluna '
+      f'<code>evidencia</code> da <a href="{CSV_FILE.name}">lista por arquivo</a>.</p>\n'
+      '<div class="table-wrap"><table><thead><tr><th>Vínculo</th>' + head6)
+    for code, label in LINKS:
+        v = r["by_link"].get(code)
+        if v:
+            w(f'<tr><td>{label}</td>{cells(v)}</tr>\n')
+    w(f'<tr><td><strong>Total</strong></td>{cells(t, True)}</tr>\n</tbody></table></div>\n')
+    prog = zero()
+    for code in ("programa", "dpr", "uses"):
+        for k in prog:
+            prog[k] += r["by_link"].get(code, zero())[k]
+    w(f'<p class="desc">Leitura: o programa e tudo o que ele alcança por <code>uses</code> somam '
+      f'<strong>{fmt(prog["total"])}</strong> linhas ({fmt(prog["code"])} de código) em {fmt(prog["files"])} arquivos; '
+      'as demais linhas são dos pacotes de execução que o <code>Contab.exe</code> carrega '
+      '(<code>UsePackages=1</code>): entram por serem parte da estrutura do projeto, ainda que nenhuma unit do '
+      'programa as cite diretamente.</p>\n')
+    w('<div class="table-wrap"><table><thead><tr><th>Pacote do programa com <code>.dpk</code> na pasta</th>'
+      '<th>Origem</th></tr></thead><tbody>\n')
+    for d in a.packages:
+        w(f'<tr><td><code>{e(rel(d))}</code></td><td>{e(a.link[d][1])}</td></tr>\n')
+    w('</tbody></table></div>\n</section>\n\n')
+
+    # Regras
+    w('<section id="regras"><div class="section-title">📜 Regras da contagem</div>\n<ul>\n'
+      '<li><strong>Arquivos contados:</strong> fontes Delphi em texto — <code>.pas</code>, <code>.dfm</code> (formato '
+      'texto), <code>.inc</code>, <code>.dpr</code> e <code>.dpk</code> — com vínculo com o CONTAB. Cada arquivo é '
+      'identificado pelo caminho real dentro da pasta e entra uma única vez; arquivos distintos com o mesmo nome ou '
+      'conteúdo não são mesclados.</li>\n'
+      '<li><strong>Branco:</strong> linha só com espaços/tabulações. <strong>Comentário:</strong> linha só com comentário '
+      'Pascal (<code>{ }</code>, <code>(* *)</code> ou <code>//</code>, fora de strings). <strong>Código:</strong> todas as '
+      'outras linhas, inclusive as que misturam código e comentário e as diretivas <code>{$ }</code>. Os <code>.dfm</code>'
+      ' não têm comentário. São as mesmas regras (e o mesmo código de classificação) da página '
+      '<a href="../recontagem-nexus/quantidade-linhas.html">Quantidade de linhas — Migração NEXUS</a>.</li>\n'
+      '<li><strong>Linhas físicas:</strong> CR, LF ou CRLF terminam uma linha; a última linha sem quebra final também '
+      'conta; comentários de bloco que atravessam linhas contam como comentário em cada linha.</li>\n'
+      '<li><strong>Módulo:</strong> a pasta <code>CONTAB</code>. <strong>Dependências:</strong> as outras pastas de '
+      'primeiro nível, só nos arquivos alcançados.</li>\n'
+      '<li><strong>Ponto de entrada:</strong> <code>CONTAB/Fontes/Contab.dpr</code> (<code>Contab.exe</code> em '
+      '<code>3-Sistemas.bpg</code>). <strong>Percurso:</strong> units do <code>.dpr</code> '
+      '(<code>X in \'caminho\'</code>); <code>uses</code> das seções <code>interface</code> e '
+      '<code>implementation</code>; <code>{$I arquivo}</code>; <code>.dfm</code> de mesmo nome das units com '
+      '<code>{$R *.DFM}</code>; pacotes da linha <code>Packages=</code> de <code>Contab.dof</code>, o '
+      '<code>requires</code> desses pacotes e as units do <code>contains</code> — repetido até não surgirem novos '
+      'arquivos.</li>\n'
+      '<li><strong>Resolução de nomes:</strong> caminho explícito; unit declarada no <code>Contab.dpr</code>; pasta do '
+      'programa; unit contida em pacote do programa; pasta do fonte que faz a referência; único arquivo com esse nome '
+      'na pasta. Com mais de um candidato no mesmo passo nada é escolhido (ver Limitações).</li>\n'
+      '<li><strong>Reprodução:</strong> <code>python3 -B docs/tools/contagem_linhas_contab.py --check</code> refaz o '
+      'levantamento e a contagem e confere que esta página e a lista por arquivo são idênticas ao resultado.</li>\n'
+      '</ul>\n')
+
+    # Fora da contagem
+    w('<h3 style="margin-top:1.5rem">Arquivos da pasta fora da contagem de linhas</h3>\n'
+      f'<p class="desc">A pasta <code>Módulos Contab-Emprestimo</code> tem {fmt(n_all)} arquivos; {fmt(t["files"])} '
+      f'foram contados e {fmt(n_all - t["files"])} ficaram fora, pelos motivos abaixo.</p>\n'
+      '<div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Arquivos</th><th>Motivo</th></tr></thead><tbody>\n')
+    out_sum = 0
+    unl = r["unlinked_by_folder"]
+    for folder in sorted(unl):
+        u = unl[folder]
+        detail = ", ".join(f"{fmt(u[x])} {x}" for x in SOURCE_EXT if u[x])
+        w(f'<tr><td>Fontes de <code>{e(folder)}</code> ({detail})</td><td>{fmt(u["files"])}</td><td>fonte Delphi sem '
+          'vínculo com o CONTAB (não alcançado a partir de <code>Contab.dpr</code>)</td></tr>\n')
+        out_sum += u["files"]
+    reasons = (("bin", "formulário em formato binário — sem linhas de texto (vinculado ao CONTAB; não contado nem "
+                       "estimado)"),
+               ("ref", "referenciado pelo CONTAB (<code>{$R}</code> ou configuração do projeto), mas não é fonte "
+                       "Delphi em texto"),
+               ("other", "não é fonte Delphi em texto"))
+    for key, why in reasons:
+        kinds = r["not_counted"].get(key, {})
+        for kind in sorted(kinds, key=lambda k: (-kinds[k], k)):
+            w(f'<tr><td><code>{e(kind)}</code></td><td>{fmt(kinds[kind])}</td><td>{why}</td></tr>\n')
+            out_sum += kinds[kind]
+    assert out_sum == n_all - t["files"], (out_sum, n_all, t["files"])
+    w(f'<tr><td><strong>Total fora da contagem</strong></td><td><strong>{fmt(out_sum)}</strong></td><td></td></tr>\n'
+      '</tbody></table></div>\n</section>\n\n')
+
+    # Limitações
+    w('<section id="limitacoes"><div class="section-title">⚠️ Limitações e critérios adotados</div>\n')
+    # 1. não localizadas
+    pk = sorted(a.missing_pkgs, key=str.lower)
+    un = sorted(a.missing_units)
+    w('<h3>1. Dependências referenciadas e não localizadas na pasta</h3>\n'
+      '<p class="desc">Não foram procuradas fora de <code>Módulos Contab-Emprestimo</code> e não têm nenhuma linha na '
+      'contagem. São, em geral, bibliotecas do Delphi 5 (VCL/RTL) e componentes de terceiros, cujo fonte não faz parte '
+      'da pasta.</p>\n')
+    w(f'<p><strong>Pacotes sem <code>.dpk</code> na pasta ({len(pk)}):</strong> '
+      f'{code_list(pk) if pk else "nenhum"}.</p>\n')
+    w(f'<p><strong>Units citadas em <code>uses</code> sem <code>.pas</code> na pasta ({len(un)}):</strong> '
+      f'{code_list(un) if un else "nenhuma"}.</p>\n')
+    mp = sorted(set(a.missing_paths))
+    w(f'<p><strong>Arquivos citados por caminho (<code>in \'…\'</code>, <code>contains</code>, <code>{{$I}}</code>, '
+      f'<code>{{$R}}</code>) e não encontrados ({len(mp)}):</strong>{"" if mp else " nenhum."}</p>\n')
+    if mp:
+        w('<div class="table-wrap"><table><thead><tr><th>Fonte que referencia</th><th>Tipo</th><th>Referência</th>'
+          '</tr></thead><tbody>\n')
+        for src, kind, ref in mp:
+            w(f'<tr><td><code>{e(src)}</code></td><td><code>{e(kind)}</code></td><td><code>{e(ref)}</code></td></tr>\n')
+        w('</tbody></table></div>\n')
+    outs = sorted(set(a.outside))
+    w(f'<p><strong>Referências que apontam para fora da pasta permitida ({len(outs)}):</strong> '
+      + ("; ".join(f"<code>{e(ref)}</code> em <code>{e(src)}</code>" for src, _, ref in outs) + " — não seguidas."
+         if outs else "nenhuma.") + '</p>\n')
+    sp = [ln.split("=", 1)[1].strip() for ln in nx.read_text(a.by_path[DOF.lower()]).splitlines()
+          if ln.lower().startswith("searchpath=")]
+    w(f'<p class="desc">O <code>SearchPath</code> de <code>Contab.dof</code> é <code>{e(";".join(sp))}</code> '
+      '(pacotes compilados, fora da pasta); não foi consultado.</p>\n')
+
+    # 2. ambiguidades
+    w('<h3 style="margin-top:1.5rem">2. Ambiguidades de arquivos com o mesmo nome</h3>\n')
+    if a.ambiguous or a.case_collisions:
+        w('<p class="desc">Referências com mais de um arquivo candidato e sem regra que decida: nenhum candidato foi '
+          'escolhido e nenhum entrou na contagem por essa referência.</p>\n'
+          '<div class="table-wrap"><table><thead><tr><th>Referência</th><th>Candidatos</th><th>Citada em</th></tr>'
+          '</thead><tbody>\n')
+        for key in sorted(a.ambiguous):
+            cands, srcs = a.ambiguous[key]
+            w(f'<tr><td><code>{e(key)}</code></td><td>{code_list(cands)}</td><td>{code_list(sorted(srcs))}</td></tr>\n')
+        for k in a.case_collisions:
+            w(f'<tr><td><code>{e(k)}</code></td><td>caminhos que diferem só por maiúsculas/minúsculas</td><td>—</td>'
+              '</tr>\n')
+        w('</tbody></table></div>\n')
+    else:
+        w('<p>Nenhuma ocorrência: toda referência resolvida apontou para um único arquivo, e não há caminhos que '
+          'difiram só por maiúsculas/minúsculas.</p>\n')
+    dup = {k: v for k, v in a.units.items() if len(v) > 1}
+    used_dup = sorted(k for k, v in dup.items() if any(p in r["counted"] for p in v))
+    if used_dup:
+        w(f'<p class="desc">Há {len(dup)} nomes de unit com mais de um <code>.pas</code> na pasta; {len(used_dup)} '
+          'deles têm arquivo na contagem, e em todos a referência foi decidida por caminho explícito, pela declaração '
+          'no <code>Contab.dpr</code>, pela pasta do programa ou pelo <code>contains</code> de um pacote do programa — '
+          'sem escolha arbitrária. O arquivo homônimo não referenciado não foi contado:</p>\n'
+          '<div class="table-wrap"><table><thead><tr><th>Unit</th><th>Contado</th><th>Homônimo não contado</th></tr>'
+          '</thead><tbody>\n')
+        for k in used_dup:
+            inn = [rel(p) for p in dup[k] if p in r["counted"]]
+            outn = [rel(p) for p in dup[k] if p not in r["counted"]]
+            w(f'<tr><td><code>{e(k)}</code></td><td>{code_list(inn)}</td>'
+              f'<td>{code_list(outn) if outn else "— (todos referenciados por caminho próprio)"}</td></tr>\n')
+        w('</tbody></table></div>\n')
+    else:
+        w('<p class="desc">Nenhum nome de unit com mais de um <code>.pas</code> na pasta tem arquivo na contagem.</p>\n')
+
+    # 3. não legíveis / binários
+    w('<h3 style="margin-top:1.5rem">3. Arquivos não legíveis ou em formato binário</h3>\n')
+    if r["binary_dfm"]:
+        w(f'<p><strong>{len(r["binary_dfm"])} formulário(s) <code>.dfm</code> em formato binário</strong> vinculado(s) '
+          'ao CONTAB: não têm linhas de texto, não foram contados e nenhuma quantidade foi estimada.</p>\n'
+          '<div class="table-wrap"><table><thead><tr><th>Arquivo</th><th>Vínculo</th></tr></thead><tbody>\n')
+        for p in sorted(r["binary_dfm"], key=rel):
+            w(f'<tr><td><code>{e(rel(p))}</code></td><td>{e(a.link[p][1])}</td></tr>\n')
+        w('</tbody></table></div>\n')
+    else:
+        w('<p>Nenhum <code>.dfm</code> em formato binário entre os arquivos vinculados ao CONTAB.</p>\n')
+    if r["unreadable"]:
+        w('<p><strong>Arquivos que não puderam ser lidos (não contados):</strong> '
+          + "; ".join(f"<code>{e(rel(p))}</code> ({e(msg)})" for p, msg in r["unreadable"]) + '.</p>\n')
+    else:
+        w('<p>Nenhum arquivo ilegível: todos os fontes alcançados foram lidos por inteiro.</p>\n')
+    res = sorted(a.resources, key=rel)
+    w(f'<p>Recursos binários referenciados por <code>{{$R}}</code> e presentes na pasta ({len(res)}), não contados: '
+      f'{code_list([rel(p) for p in res]) if res else "nenhum"}.</p>\n')
+    w('<p>Links simbólicos ou atalhos na pasta: '
+      + (code_list(r["skipped_links"]) + " — não seguidos." if r["skipped_links"] else "nenhum.") + '</p>\n')
+
+    # 4. critérios
+    w('<h3 style="margin-top:1.5rem">4. Critérios adotados onde a referência é omissa</h3>\n<ul>\n'
+      '<li><strong>Recorte por arquivo, não por pasta.</strong> A página de referência conta a pasta inteira; aqui a '
+      'pasta tem outro módulo, então cada arquivo precisa de vínculo próprio com o CONTAB. Fontes da própria pasta '
+      '<code>CONTAB</code> que o programa não referencia ficaram fora (ver “Arquivos da pasta fora da contagem”).</li>\n'
+      '<li><strong>Pacotes de execução.</strong> O projeto usa pacotes (<code>UsePackages=1</code>). As units do '
+      '<code>contains</code> dos pacotes do programa presentes na pasta entram como estrutura do projeto, e ficam '
+      'separadas na tabela “Por vínculo” para quem quiser considerar só o que o programa alcança por <code>uses</code>.'
+      '</li>\n'
+      '<li><strong>Compilação condicional.</strong> <code>uses</code> dentro de <code>{$IFDEF}</code> são seguidos em '
+      'todos os ramos (as definições de compilação não são avaliadas).</li>\n'
+      '<li><strong>Configurações.</strong> <code>.dof</code>, <code>.cfg</code> e <code>.bpg</code> servem só para '
+      'identificar dependências; não são contados, como na referência.</li>\n'
+      '<li><strong>Caminhos.</strong> Comparados sem diferenciar maiúsculas de minúsculas (o projeto é Windows: o '
+      '<code>.dpr</code> cita <code>..\\..\\Cm\\…</code> e a pasta é <code>CM</code>); <code>C:\\ProjetosCM5\\…</code> '
+      'é lido como a raiz da pasta.</li>\n')
+    fd, fu = sorted(a.fallback_dir), sorted(a.fallback_unique)
+    w(f'<li><strong>Units resolvidas pela pasta do fonte que as referencia ({len(fd)}):</strong> '
+      f'{code_list(fd) if fd else "nenhuma"}.</li>\n'
+      f'<li><strong>Arquivos resolvidos por serem o único com o nome citado na pasta ({len(fu)}):</strong> '
+      f'{code_list(fu) if fu else "nenhum"}.'
+      + (' Não estão em nenhum projeto ou pacote; entram porque um fonte do CONTAB os cita em <code>uses</code> e não '
+         'há outro arquivo com o mesmo nome.' if fu else '') + '</li>\n</ul>\n')
+    w('</section>\n\n</main>\n\n<footer>\n'
+      '<p>Blueprint AS-IS — PFC-92 — Quantidade de linhas do CONTAB e dependências — pasta Módulos Contab-Emprestimo | '
+      'Sistema legado Delphi 5 | pt-BR</p>\n</footer>\n</body>\n</html>\n')
+    return "".join(out)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--write", action="store_true", help="gera a página e o CSV")
+    g.add_argument("--check", action="store_true", help="reconta e compara com a página e o CSV existentes")
+    args = ap.parse_args()
+    r = compute()
+    a, t = r["a"], r["total"]
+    print(f"Arquivos: {t['files']}  total: {t['total']}  brancos: {t['blank']}  comentários: {t['comment']}  "
+          f"código: {t['code']}")
+    for f in sorted(r["by_folder"]):
+        v = r["by_folder"][f]
+        print(f"  {f:20} {v['files']:>5} arq {v['total']:>9} linhas {v['code']:>9} código")
+    for code, _ in LINKS:
+        v = r["by_link"].get(code, zero())
+        print(f"  vínculo {code:9} {v['files']:>5} arq {v['total']:>9} linhas")
+    print(f"Não localizados: {len(a.missing_pkgs)} pacotes, {len(a.missing_units)} units, "
+          f"{len(set(a.missing_paths))} caminhos; ambiguidades: {len(a.ambiguous)}; .dfm binários: "
+          f"{len(r['binary_dfm'])}; ilegíveis: {len(r['unreadable'])}")
+    page, table = render(r), render_csv(r)
+    if args.write:
+        PAGE.write_text(page, encoding="utf-8", newline="\n")
+        CSV_FILE.write_text(table, encoding="utf-8", newline="\n")
+        INDEX.write_text(index_with_item(r), encoding="utf-8", newline="\n")
+        print(f"Gravado: {PAGE.relative_to(REPO)}, {CSV_FILE.relative_to(REPO)} e item em {INDEX.relative_to(REPO)}")
+    elif args.check:
+        bad = [f for f, want in ((PAGE, page), (CSV_FILE, table))
+               if not f.exists() or f.read_text(encoding="utf-8") != want]
+        if index_item(r) not in INDEX.read_text(encoding="utf-8"):
+            bad.append(INDEX)
+        if bad:
+            print("ERRO: difere da recontagem (rode --write): " + ", ".join(str(f.relative_to(REPO)) for f in bad))
+            return 1
+        print("OK: página, CSV e item da lista iguais à recontagem.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
