@@ -18,7 +18,8 @@ de nomes, mesmas regras de classificação de linhas (PFC-81) e mesma página �
     pacotes    linha Packages= de EMPRESTIMO/Fontes/emprestimo.dof (UsePackages=1) e o requires de cada pacote;
                entre eles os pacotes próprios do módulo, em EMPRESTIMOBPL: CMObjetosEP50, CMIntegraEP50, CMExecEP50.
 
-Escopo de leitura: SÓ a pasta "Módulos Contab-Emprestimo" (ver o cabeçalho de contagem_linhas_contab.py). Nenhum
+Escopo de leitura da contagem: SÓ a pasta "Módulos Contab-Emprestimo" (ver o cabeçalho de contagem_linhas_contab.py;
+a única exceção é a coluna "Linhas totais módulo" e a conferência do PFC-94, que leem as pastas completas). Nenhum
 número da contagem do CONTAB, da Migração NEXUS ou de documentos de inventário é reaproveitado: tudo é recontado a
 partir dos arquivos. O percurso do CONTAB é refeito aqui apenas para informar quantos arquivos as duas contagens têm
 em comum (seção "Arquivos em comum com a contagem do CONTAB"), para que os dois totais não sejam somados.
