@@ -11,10 +11,14 @@ Saídas:
     docs1/recontagem-emprestimo-contab/quantidade-linhas-contab-arquivos.csv  uma linha por arquivo contado
     docs1/recontagem-emprestimo-contab/index.html                             item "Quantidade de linhas — Contab"
 
-Escopo de leitura: SÓ a pasta "Módulos Contab-Emprestimo". Nenhum arquivo de fora dela é lido e nenhum número de
-documentação (INVENTARIO.md, inventario-arquivos.csv, REVISAO-PFC-85.md, página da Migração NEXUS) é usado. Links
+Escopo de leitura da CONTAGEM: SÓ a pasta "Módulos Contab-Emprestimo". Nenhum arquivo de fora dela entra na contagem
+e nenhum número de documentação (INVENTARIO.md, inventario-arquivos.csv, REVISAO-PFC-85.md, página da Migração NEXUS) é usado. Links
 simbólicos não são seguidos. Deste repositório só se reaproveita CÓDIGO: as regras de classificação de linhas e o
 leitor de cláusulas de docs/tools/contagem_linhas_nexus.py (PFC-81), para a contagem ser comparável.
+
+Única exceção ao escopo de leitura (PFC-94): a coluna "Linhas totais módulo" da tabela por pasta e a conferência
+"só as linhas da dependência são contadas". Para elas — e só para elas — é lida a pasta COMPLETA de cada módulo na
+raiz do repositório (ex.: CM, FOLHA), com as mesmas regras de contagem; esses números não entram em nenhum total.
 
 Como a pasta contém também o EMPRÉSTIMO, a contagem NÃO é o total da pasta: entra só o que tem vínculo com
 CONTAB/Fontes/Contab.dpr, em duas fases, até não surgirem novos arquivos:
@@ -505,10 +509,71 @@ def compute():
             not_counted["other"][ext] += 1
     assert not (reached - set(counted) - set(binary_dfm) - {p for p, _ in unreadable})
 
+    sizes, size_issues = module_sizes(counted, by_folder)
     return {"a": a, "files": files, "counted": counted, "total": total, "by_ext": dict(by_ext),
+            "module_sizes": sizes, "size_issues": size_issues,
             "by_folder": dict(by_folder), "by_link": dict(by_link), "binary_dfm": binary_dfm,
             "unreadable": unreadable, "skipped_links": skipped_links, "not_counted": not_counted,
             "unlinked_by_folder": dict(unlinked_by_folder)}
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# PFC-94 — tamanho total de cada módulo (pasta completa na raiz do repositório) e conferência do recorte
+# ---------------------------------------------------------------------------------------------------------------
+_FULL = {}
+
+
+def full_module(folder):
+    """Fontes em texto da pasta COMPLETA do módulo, na raiz do repositório: {caminho minúsculo: contagem}.
+
+    Mesmas regras da contagem (tipos de SOURCE_EXT, .dfm binário fora, links simbólicos não seguidos); todos os
+    arquivos da pasta entram, usados ou não. Só alimenta a coluna "Linhas totais módulo" e a conferência."""
+    if folder not in _FULL:
+        root, out, binary = REPO / folder, {}, 0
+        assert root.is_dir() and not root.is_symlink(), f"pasta completa do módulo não encontrada: {folder}"
+        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+            dirnames[:] = sorted(d for d in dirnames if not (Path(dirpath) / d).is_symlink())
+            for name in sorted(filenames):
+                p = Path(dirpath) / name
+                ext = p.suffix.lower()
+                if p.is_symlink() or ext not in SOURCE_EXT:
+                    continue
+                if ext == ".dfm" and is_binary_dfm(p):
+                    binary += 1
+                    continue
+                key = p.relative_to(REPO).as_posix().lower()
+                assert key not in out, key
+                out[key] = nx.count_file(p)
+        _FULL[folder] = (out, binary)
+    return _FULL[folder]
+
+
+def module_sizes(counted, by_folder):
+    """Por pasta da contagem: tamanho do módulo completo e divergências (arquivo contado que não é do módulo ou que
+    tem mais linhas que o original; pasta contada por inteiro ou acima do tamanho do módulo)."""
+    sizes, issues = {}, defaultdict(list)
+    for folder, v in by_folder.items():
+        full, binary = full_module(folder)
+        sizes[folder] = {"files": len(full), "total": sum(c["total"] for c in full.values()),
+                         "code": sum(c["code"] for c in full.values()), "binary": binary, "reduced": 0}
+    for p, c in counted.items():
+        r_ = rel(p)
+        folder = top_folder(r_)
+        orig = _FULL[folder][0].get(r_.lower())
+        if orig is None:
+            issues[folder].append(f"<code>{html.escape(r_)}</code> contado ({fmt(c['total'])} linhas) não existe na "
+                                  "pasta completa do módulo; valor correto: 0")
+        elif c["total"] > orig["total"]:
+            issues[folder].append(f"<code>{html.escape(r_)}</code> contado com {fmt(c['total'])} linhas; valor correto "
+                                  f"(arquivo original): {fmt(orig['total'])}")
+        elif c["total"] < orig["total"]:
+            sizes[folder]["reduced"] += 1
+    for folder, v in by_folder.items():
+        m = sizes[folder]
+        if v["total"] > m["total"] or v["files"] > m["files"]:
+            issues[folder].append(f"contadas {fmt(v['total'])} linhas em {fmt(v['files'])} arquivos; o módulo completo "
+                                  f"tem {fmt(m['total'])} linhas em {fmt(m['files'])} arquivos")
+    return sizes, dict(issues)
 
 
 def zero_unlinked():
@@ -603,8 +668,9 @@ def render(r):
     w('<div class="note-info"><p><strong>Fonte dos números:</strong> contagem direta dos arquivos da pasta '
       f'<code>Módulos Contab-Emprestimo</code> que têm vínculo com <code>{ENTRY}</code>. A pasta contém '
       f'também {OTHER}, por isso o número <strong>não</strong> é o total da pasta ({fmt(n_all)} arquivos): só '
-      'entram os arquivos alcançados a partir do programa. Nenhum arquivo de fora da pasta foi lido e nenhum número '
-      'de documentação (<code>INVENTARIO.md</code>, <code>inventario-arquivos.csv</code>, '
+      'entram os arquivos alcançados a partir do programa. Nenhum arquivo de fora da pasta entra na contagem (as '
+      'pastas completas dos módulos são lidas só para a coluna “Linhas totais módulo” e a conferência da tabela por '
+      'pasta — PFC-94) e nenhum número de documentação (<code>INVENTARIO.md</code>, <code>inventario-arquivos.csv</code>, '
       '<code>REVISAO-PFC-85.md</code>) ou da contagem da Migração NEXUS foi usado; nada é estimado. Esta contagem de '
       f'linhas complementa {SFP_REF} e não altera os totais de pontos de função.</p></div>\n'
       '</section>\n\n')
@@ -632,30 +698,84 @@ def render(r):
     w('<section id="por-pasta"><div class="section-title">📂 Por pasta (módulo e dependências)</div>\n'
       '<p class="desc">Cada pasta de primeiro nível de <code>Módulos Contab-Emprestimo</code> com arquivos vinculados '
       'ao ' + MODULE + '; cada arquivo em uma única pasta. De cada pasta entram só os arquivos alcançados — não a pasta '
-      'inteira.</p>\n'
+      'inteira. <strong>Linhas totais módulo</strong> (PFC-94) é o tamanho da pasta completa do módulo na raiz do '
+      'repositório — todas as linhas (com brancos e comentários) de todos os fontes em texto, usados ou não pelo '
+      + MODULE + ' —, para comparar com as linhas contadas; não entra em nenhum total da contagem.</p>\n'
       '<div class="table-wrap"><table><thead><tr><th>Parcela</th><th>Arquivos</th><th>Linhas totais (Brancos e '
-      'Comentários)</th><th>Linhas de código</th></tr></thead><tbody>\n')
+      'Comentários)</th><th>Linhas de código</th><th>Linhas totais módulo</th></tr></thead><tbody>\n')
+    ms = r["module_sizes"]
 
-    def row(label, v, strong=False):
+    def row(label, v, size, strong=False):
         s, es = ("<strong>", "</strong>") if strong else ("", "")
         return (f'<tr><td>{s}{label}{es}</td><td>{s}{fmt(v["files"])}{es}</td><td>{s}{fmt(v["total"])}{es} '
-                f'({fmt(v["blank"])} e {fmt(v["comment"])})</td><td>{s}{fmt(v["code"])}{es}</td></tr>\n')
+                f'({fmt(v["blank"])} e {fmt(v["comment"])})</td><td>{s}{fmt(v["code"])}{es}</td>'
+                f'<td>{s}{fmt(size)}{es}</td></tr>\n')
     own = [f for f, _ in MODULE_ROWS]
     deps = sorted(f for f in r["by_folder"] if f not in own)
     dep_total, own_total = zero(), zero()
+    own_size = sum(ms[f]["total"] for f in own)
+    dep_size = sum(ms[d]["total"] for d in deps)
     for folder, label in MODULE_ROWS:
-        w(row(label, r["by_folder"][folder]))
+        w(row(label, r["by_folder"][folder], ms[folder]["total"]))
         for k in own_total:
             own_total[k] += r["by_folder"][folder][k]
     if len(MODULE_ROWS) > 1:
-        w(row("Subtotal do módulo (programa e pacotes próprios)", own_total, True))
+        w(row("Subtotal do módulo (programa e pacotes próprios)", own_total, own_size, True))
     for d in deps:
-        w(row(f"Dependência <code>{e(d)}</code>", r["by_folder"][d]))
+        w(row(f"Dependência <code>{e(d)}</code>", r["by_folder"][d], ms[d]["total"]))
         for k in dep_total:
             dep_total[k] += r["by_folder"][d][k]
-    w(row("Subtotal das dependências (únicas)", dep_total, True))
-    w(row(f"Total {MODULE} + dependências", t, True))
+    w(row("Subtotal das dependências (únicas)", dep_total, dep_size, True))
+    w(row(f"Total {MODULE} + dependências", t, own_size + dep_size, True))
     w("</tbody></table></div>\n")
+    w('<p class="desc">Nas linhas de subtotal e de total, “Linhas totais módulo” é a soma dos módulos listados acima. '
+      'Formulários <code>.dfm</code> em formato binário não têm linhas de texto e ficam fora também do tamanho do '
+      'módulo.</p>\n')
+
+    # Confirmação (PFC-94): só as linhas da dependência são contadas
+    issues = {d: r["size_issues"][d] for d in deps if d in r["size_issues"]}
+    whole = [d for d in deps if r["by_folder"][d]["files"] == ms[d]["files"] and d not in issues]
+    ok = not issues and not whole
+    reduced = sum(ms[d]["reduced"] for d in deps)
+    w(f'<h3 style="margin-top:1.5rem">Confirmação: as dependências contam só as linhas usadas? '
+      f'{"Sim" if ok else "Não"}</h3>\n'
+      f'<div class="note-info"><p><strong>{"Sim" if ok else "Não"}</strong> — '
+      + (f'nas {len(deps)} dependências do {MODULE} (100%) entram somente os arquivos vinculados ao módulo, e não a '
+         'pasta inteira.' if ok else
+         f'em {len(issues) + len(whole)} das {len(deps)} dependências do {MODULE} a conferência não se confirmou; '
+         'os casos estão listados abaixo, com o valor encontrado e o valor correto.')
+      + ' Conferido (PFC-94) para cada dependência: (1) cada arquivo contado tem vínculo próprio com o programa — o '
+        f'fonte e a cláusula que o referencia estão na coluna <code>evidencia</code> da <a href="{CSV_FILE.name}">lista '
+        'por arquivo</a>; nenhum entra por estar na pasta; (2) cada arquivo contado existe, no mesmo caminho, na pasta '
+        'completa do módulo e não tem mais linhas que o original; (3) os arquivos e as linhas contados são menos que '
+        'os da pasta completa. A contagem é por arquivo: o arquivo alcançado entra inteiro, sem recorte por rotina.'
+      + (f' Em {fmt(reduced)} arquivo(s) <code>.dpk</code> o contado é menor que o original, porque a cláusula '
+         '<code>contains</code> foi reduzida às units usadas (PFC-84/PFC-85).' if reduced else '')
+      + '</p></div>\n')
+    if issues or whole:
+        w('<ul>\n')
+        for d in sorted(set(issues) | set(whole)):
+            for msg in issues.get(d, []):
+                w(f'<li>Dependência <code>{e(d)}</code>: {msg}.</li>\n')
+            if d in whole:
+                w(f'<li>Dependência <code>{e(d)}</code>: todos os {fmt(ms[d]["files"])} arquivos da pasta completa '
+                  'foram alcançados (a pasta inteira está vinculada).</li>\n')
+        w('</ul>\n')
+    w('<div class="table-wrap"><table><thead><tr><th>Dependência</th><th>Arquivos contados</th><th>Arquivos do módulo '
+      'completo</th><th>Linhas totais contadas</th><th>Linhas totais módulo</th><th>Parte usada (linhas)</th>'
+      '<th>Só o vinculado?</th></tr></thead><tbody>\n')
+    for d in deps:
+        v, m = r["by_folder"][d], ms[d]
+        share = f'{100 * v["total"] / m["total"]:.1f}'.replace(".", ",") + "%" if m["total"] else "—"
+        w(f'<tr><td><code>{e(d)}</code></td><td>{fmt(v["files"])}</td><td>{fmt(m["files"])}</td>'
+          f'<td>{fmt(v["total"])}</td><td>{fmt(m["total"])}</td><td>{share}</td>'
+          f'<td>{"Não" if d in issues or d in whole else "Sim"}</td></tr>\n')
+    dv = {"files": sum(ms[d]["files"] for d in deps)}
+    share = f'{100 * dep_total["total"] / dep_size:.1f}'.replace(".", ",") + "%" if dep_size else "—"
+    w(f'<tr><td><strong>Dependências</strong></td><td><strong>{fmt(dep_total["files"])}</strong></td>'
+      f'<td><strong>{fmt(dv["files"])}</strong></td><td><strong>{fmt(dep_total["total"])}</strong></td>'
+      f'<td><strong>{fmt(dep_size)}</strong></td><td><strong>{share}</strong></td>'
+      f'<td><strong>{"Sim" if ok else "Não"}</strong></td></tr>\n</tbody></table></div>\n')
     all_tops = sorted({top_folder(rel(p)) for p in r["files"]} - {"(raiz)"})
     no_link = [f for f in all_tops if f not in r["by_folder"]]
     w(f'<p class="desc">Pastas de <code>Módulos Contab-Emprestimo</code> sem nenhum arquivo vinculado ao {MODULE} '
@@ -874,7 +994,10 @@ def main(doc=None):
           f"código: {t['code']}")
     for f in sorted(r["by_folder"]):
         v = r["by_folder"][f]
-        print(f"  {f:20} {v['files']:>5} arq {v['total']:>9} linhas {v['code']:>9} código")
+        print(f"  {f:20} {v['files']:>5} arq {v['total']:>9} linhas {v['code']:>9} código"
+              f"   módulo completo: {r['module_sizes'][f]['total']:>9} linhas")
+    print("Divergências da conferência PFC-94 (só linhas vinculadas): "
+          + (str(r["size_issues"]) if r["size_issues"] else "nenhuma"))
     for code, _ in links():
         v = r["by_link"].get(code, zero())
         print(f"  vínculo {code:9} {v['files']:>5} arq {v['total']:>9} linhas")
