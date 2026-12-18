@@ -767,13 +767,16 @@ def render_distribution(r):
                      (G["regras"]["items"], "Dependências (regras de negócio e acesso a dados)"),
                      (G["comuns"]["items"], "Compartilhados e utilitários"),
                      (G["relatorios"]["items"], "Filtros e relatórios (itens)"),
-                     (d["mig"]["total"], "Linhas migráveis (com comentários e vazias)"),
-                     (d["non"]["total"], "Linhas não migráveis")):
+                     (d["mig"]["code"], "Linhas migráveis (sem comentários e vazias)"),
+                     (d["non"]["total"], "Linhas não migráveis (com comentários e vazias)")):
         w(f'  <div class="stat"><div class="n">{fmt(n)}</div><div class="l">{label}</div></div>\n')
     w('</div>\n')
     w(f'<p class="desc">As <strong>{fmt(t["total"])}</strong> linhas totais do {NAME} e das suas dependências '
       '(com comentários e linhas vazias) distribuídas em grupos. Cada um dos '
       f'{fmt(t["files"])} arquivos contados está em um único grupo; o total não mudou, só foi repartido. '
+      'O destaque de linhas migráveis mostra só as linhas de código a migrar (igual à coluna '
+      f'«Linhas de código» da linha F: <strong>{fmt(d["mig"]["code"])}</strong>); o de linhas não migráveis '
+      'permanece em linhas totais, com comentários e vazias. '
       'Em cada linha do quadro: linhas de código + comentários + vazias = linhas totais.</p>\n')
 
     def cells(v, strong=False):
