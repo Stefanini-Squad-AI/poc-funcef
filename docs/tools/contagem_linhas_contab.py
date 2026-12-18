@@ -39,6 +39,11 @@ Resolução de um nome de unit (ordem do compilador; maiúsculas/minúsculas ind
   Mais de um candidato no mesmo passo = ambiguidade: nenhum é escolhido nem contado; o caso é listado na página.
   Nenhum candidato = dependência não localizada na pasta (VCL/RTL do Delphi, componentes de terceiros etc.): listada.
 
+PFC-99 — distribuição por grupo: cada arquivo contado é colocado em um único grupo (telas, dependências,
+compartilhados, filtros e relatórios, e três grupos não migráveis); o quadro sai na página, na seção 5 de
+recontagem-contab-pfc87.html e nas colunas grupo/migravel/item/criterio_do_grupo do CSV. A soma dos grupos tem de
+ser igual ao total (assert). Regras em classify().
+
 Contagem: fontes Delphi em texto (.pas, .dfm texto, .inc, .dpr, .dpk); branco / comentário / código pelas regras do
 PFC-81; cada arquivo físico (caminho real resolvido) uma única vez; .dfm binário não é contado (listado).
 """
@@ -91,6 +96,8 @@ INDEX_DESC = ("Linhas totais, brancos, comentários e código do módulo CONTAB 
               "<code>Contab.dpr</code> na pasta Módulos Contab-Emprestimo, cada arquivo contado uma única vez (PFC-92).")
 EXTRA_SECTION = None               # função(r) -> HTML de seção adicional antes das limitações
 EXTRA_CRITERIA = ""                # itens <li> adicionais da lista de critérios
+GROUPING = True                    # PFC-99: quadro de distribuição por grupo (só o CONTAB; o EMPRÉSTIMO desliga)
+SFP_PAGE = OUT_DIR / "recontagem-contab-pfc87.html"   # PFC-99: a mesma análise é publicada também nesta página
 
 
 def setup(**kw):
@@ -212,6 +219,7 @@ class Analysis:
         self.pkg_units = {}
         self.pkg_conflicts = {}
         self.packages = []
+        self.users = defaultdict(set)             # unit -> fontes (fora o .dpr e os .dpk) que a citam em uses
 
     # -- leitura --------------------------------------------------------------------------------------------
     def parse(self, p):
@@ -323,7 +331,10 @@ class Analysis:
                 continue  # tratado no fechamento de pacotes
             if kw == "contains":
                 continue  # idem (as units entram como semente da fase 2)
-            self.add(self.unit(f, name, in_path), code, f"uses em {rel(f)}", queue)
+            p = self.unit(f, name, in_path)
+            if p is not None and p != f:
+                self.users[p].add(f)
+            self.add(p, code, f"uses em {rel(f)}", queue)
         for inc in includes:
             self.add(self.include(f, inc), code, f"{{$I {inc}}} em {rel(f)}", queue)
         if has_dfm and ext == ".pas":
@@ -510,7 +521,7 @@ def compute():
     assert not (reached - set(counted) - set(binary_dfm) - {p for p, _ in unreadable})
 
     sizes, size_issues = module_sizes(counted, by_folder)
-    return {"a": a, "files": files, "counted": counted, "total": total, "by_ext": dict(by_ext),
+    return {"a": a, "dist": distribute(a, counted, total) if GROUPING else None, "files": files, "counted": counted, "total": total, "by_ext": dict(by_ext),
             "module_sizes": sizes, "size_issues": size_issues,
             "by_folder": dict(by_folder), "by_link": dict(by_link), "binary_dfm": binary_dfm,
             "unreadable": unreadable, "skipped_links": skipped_links, "not_counted": not_counted,
@@ -576,6 +587,369 @@ def module_sizes(counted, by_folder):
     return sizes, dict(issues)
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# PFC-99 — distribuição das linhas contadas em grupos (migrável / não migrável)
+# ---------------------------------------------------------------------------------------------------------------
+# Cada arquivo contado cai em UM grupo, pela primeira regra que servir (ver classify). Fonte: só o código da pasta
+# (tipo do arquivo, vínculo levantado no percurso, pasta, nome da unit e a classe-base declarada no .pas).
+# (chave, letra, migrável?, nome, frase curta)
+GROUPS = [
+    ("telas", "B", True, "Telas do Contab",
+     "Telas que o usuário abre no Contab (cadastros, lançamentos, processamentos, consultas e a tela principal), "
+     "com o código e o desenho de cada tela."),
+    ("regras", "C", True, "Dependências: regras de negócio e acesso a dados",
+     "Código sem tela que as telas e os relatórios usam para calcular, validar, ler e gravar no banco de dados."),
+    ("comuns", "D", True, "Compartilhados e utilitários",
+     "Telas-base, componentes visuais e funções de uso geral, comuns a vários sistemas, que o Contab usa."),
+    ("relatorios", "E", True, "Filtros e relatórios",
+     "Telas de filtro (onde o usuário escolhe os parâmetros), layouts dos relatórios impressos e as rotinas que "
+     "montam os dados dos relatórios."),
+    ("montagem", "G", False, "Arquivos de montagem do programa e dos pacotes",
+     "Arquivos que só dizem ao Delphi como montar o executável e os pacotes (lista de units e histórico de "
+     "versões); não têm tela nem regra para migrar."),
+    ("pacote_sem_uso", "H", False, "Código que vem nos pacotes e o Contab não usa",
+     "Units que estão dentro dos pacotes carregados pelo Contab, mas que nenhuma tela, relatório ou rotina do "
+     "Contab cita."),
+    ("tela_sem_chamada", "I", False, "Telas listadas no projeto que nenhum menu ou rotina abre",
+     "Telas que constam na lista do programa, mas que nenhum outro fonte do Contab cita e que o programa não "
+     "cria ao iniciar."),
+]
+GROUP = {g[0]: g for g in GROUPS}
+SUBGROUPS = [("filtro", "telas de filtro"), ("layout", "layouts de relatório"),
+             ("apoio", "rotinas de apoio dos relatórios")]
+CLASS_RE = re.compile(r"^[ \t]*(T\w+)[ \t]*=[ \t]*class[ \t]*\([ \t]*(T\w+)", re.I | re.M)
+DFM_HEAD = re.compile(r"^\s*(?:object|inherited)\s+\w+\s*:\s*(\w+)", re.I)
+RULE_DIRS = {"ctrlobjects", "dbobjects", "ctrlobjetos", "dbobjetos"}
+
+
+def own_folders():
+    return {f for f, _ in MODULE_ROWS}
+
+
+def form_base(a, pas):
+    """Classe-base da tela/módulo de dados de uma unit com {$R *.DFM} (None se a unit não tem formulário)."""
+    if pas.suffix.lower() != ".pas" or not a.parse(pas)[3]:
+        return None
+    text = nx.read_text(pas)
+    classes = CLASS_RE.findall(text)
+    dfm = a.by_path.get(rel(pas.with_suffix(".dfm")).lower())
+    if dfm is not None and not is_binary_dfm(dfm):
+        m = DFM_HEAD.match(nx.read_text(dfm))
+        if m:
+            for name, base in classes:
+                if name.lower() == m.group(1).lower():
+                    return base
+    return classes[0][1] if classes else "?"
+
+
+def entry_body(a):
+    """Corpo do programa (depois do último {$R}): o que o .dpr cria ao iniciar."""
+    text = nx.read_text(a.entry)
+    m = None
+    for m in re.finditer(r"(?im)^\s*begin\b", text):
+        break
+    return text[m.start():].lower() if m else ""
+
+
+def classify(a, p, body):
+    """(grupo, subgrupo, motivo) de um arquivo .pas/.inc/.dpr/.dpk contado (o .dfm segue a sua unit)."""
+    r_ = rel(p)
+    ext, parts, stem = p.suffix.lower(), r_.lower().split("/"), p.stem.lower()
+    code = a.link[p][0]
+    own = top_folder(r_) in own_folders()
+    base = form_base(a, p)
+    if ext in (".dpr", ".dpk"):
+        return "montagem", "", "arquivo de projeto/pacote do Delphi"
+    if code == "contains":
+        return "pacote_sem_uso", "", "unit de pacote não alcançada por uses a partir do programa"
+    if own and code == "dpr" and ext == ".pas" and not a.users.get(p):
+        names = [n.lower() for n, _ in CLASS_RE.findall(nx.read_text(p))]
+        if base is not None and not any(re.search(r"\b" + re.escape(n) + r"\b", body) for n in names):
+            return "tela_sem_chamada", "", f"declarada no {PROG}; nenhum outro fonte a cita e o programa não a cria"
+    if own and ("reports" in parts or stem.startswith("uctrlrpt")):
+        if base is None:
+            return "relatorios", "apoio", "rotina de apoio de relatório (sem formulário)"
+        if base.lower() == "tfrmcmreport":
+            return "relatorios", "layout", "layout de relatório (classe-base TFrmCmReport)"
+        return "relatorios", "filtro", f"tela de filtro de relatório (classe-base {base})"
+    if base is not None and base.lower() == "tdatamodule":
+        return "regras", "", "módulo de dados (classe-base TDataModule)"
+    if own and base is not None:
+        return "telas", "", f"tela do módulo (classe-base {base})"
+    if RULE_DIRS & set(parts[:-1]) or stem.startswith(("uctrl", "udb")):
+        return "regras", "", "objeto de regra de negócio/acesso a dados (pasta CtrlObjects/DbObjects ou uCtrl*/uDb*)"
+    return "comuns", "", ("tela-base/tela comum" if base is not None else "componente ou utilitário") + \
+        (" do próprio módulo" if own else " compartilhado")
+
+
+def distribute(a, counted, total):
+    body = entry_body(a)
+    info = {}      # arquivo -> (grupo, subgrupo, motivo, item)
+    items = {}     # item (.pas / arquivo avulso) -> {"group", "sub", "why", "base", "files": [...]}
+    for p in counted:
+        if p.suffix.lower() == ".dfm":
+            continue
+        g, sub, why = classify(a, p, body)
+        info[p] = (g, sub, why, p)
+        items[p] = {"group": g, "sub": sub, "why": why, "base": form_base(a, p), "files": [p]}
+    for p in counted:
+        if p.suffix.lower() != ".dfm":
+            continue
+        pas = a.by_path.get(rel(p.with_suffix(".pas")).lower())
+        assert pas in items, f".dfm sem a sua unit na contagem: {p}"
+        g, sub, why, _ = info[pas]
+        info[p] = (g, sub, "formulário (.dfm) da unit " + pas.name, pas)
+        items[pas]["files"].append(p)
+    assert set(info) == set(counted)                       # cada arquivo em um único grupo
+
+    def acc():
+        d = zero()
+        d["items"] = 0
+        return d
+    groups = {g[0]: acc() for g in GROUPS}
+    subs = {s: acc() for s, _ in SUBGROUPS}
+    for p, (g, sub, _, _) in info.items():
+        add(groups[g], counted[p])
+        if sub:
+            add(subs[sub], counted[p])
+    for it in items.values():
+        groups[it["group"]]["items"] += 1
+        if it["sub"]:
+            subs[it["sub"]]["items"] += 1
+
+    def total_of(keys):
+        d = acc()
+        for k in keys:
+            for f in d:
+                d[f] += groups[k][f]
+        return d
+    mig = total_of(g[0] for g in GROUPS if g[2])
+    non = total_of(g[0] for g in GROUPS if not g[2])
+    everything = total_of(g[0] for g in GROUPS)
+    # Conferências (AC1/AC2/AC3): soma dos grupos = total publicado; código + comentários + vazias = total.
+    for k in ("files",) + KEYS:
+        assert everything[k] == total[k], (k, everything[k], total[k])
+        assert mig[k] + non[k] == total[k]
+        assert sum(subs[s][k] for s in subs) == groups["relatorios"][k]
+    assert everything["items"] == len(items) and sum(len(i["files"]) for i in items.values()) == total["files"]
+    for v in list(groups.values()) + list(subs.values()) + [mig, non]:
+        assert v["code"] + v["comment"] + v["blank"] == v["total"]
+    return {"info": info, "items": items, "groups": groups, "subs": subs, "mig": mig, "non": non,
+            "all": everything}
+
+
+def pct(n, d):
+    return (f"{100 * n / d:.1f}".replace(".", ",") + "%") if d else "—"
+
+
+def render_distribution(r):
+    """Corpo da análise PFC-99 (igual nas duas páginas): quadro, quantidades, listas e critérios."""
+    d, t, counted, a, e = r["dist"], r["total"], r["counted"], r["a"], html.escape
+    G, out = d["groups"], []
+    w = out.append
+    mig_keys = [g for g in GROUPS if g[2]]
+    non_keys = [g for g in GROUPS if not g[2]]
+    diff = d["all"]["total"] - t["total"]
+
+    w('<div class="stats">\n')
+    for n, label in ((G["telas"]["items"], "Telas migráveis"),
+                     (G["regras"]["items"], "Dependências (regras de negócio e acesso a dados)"),
+                     (G["comuns"]["items"], "Compartilhados e utilitários"),
+                     (G["relatorios"]["items"], "Filtros e relatórios (itens)"),
+                     (d["mig"]["total"], "Linhas migráveis (com comentários e vazias)"),
+                     (d["non"]["total"], "Linhas não migráveis")):
+        w(f'  <div class="stat"><div class="n">{fmt(n)}</div><div class="l">{label}</div></div>\n')
+    w('</div>\n')
+    w(f'<p class="desc">As <strong>{fmt(t["total"])}</strong> linhas totais do Contab e das suas dependências '
+      '(com comentários e linhas vazias) distribuídas em grupos. Cada um dos '
+      f'{fmt(t["files"])} arquivos contados está em um único grupo; o total não mudou, só foi repartido. '
+      'Em cada linha do quadro: linhas de código + comentários + vazias = linhas totais.</p>\n')
+
+    def cells(v, strong=False):
+        s, es = ("<strong>", "</strong>") if strong else ("", "")
+        return (f'<td>{s}{fmt(v["items"])}{es}</td><td>{s}{fmt(v["files"])}{es}</td>'
+                + "".join(f'<td>{s}{fmt(v[k])}{es}</td>' for k in ("total", "code", "comment", "blank"))
+                + f'<td>{s}{pct(v["total"], t["total"])}{es}</td>')
+    hl = ' style="background:rgba(16,185,129,.14)"'
+    hl2 = ' style="background:rgba(148,163,184,.14)"'
+    w('<div class="table-wrap"><table><thead><tr><th>Nº</th><th>Grupo — o que contém</th><th>Itens</th>'
+      '<th>Arquivos</th><th>Linhas totais</th><th>Linhas de código</th><th>Comentários</th><th>Vazias</th>'
+      '<th>% do total</th></tr></thead><tbody>\n')
+    w(f'<tr{hl2}><td><strong>A</strong></td><td><strong>Total geral do Contab e dependências</strong><br><small>Tudo '
+      f'o que foi contado: o programa <code>{PROG}</code> e o que ele alcança na pasta.</small></td>'
+      f'{cells(d["all"], True)}</tr>\n')
+    w('<tr><td colspan="9"><strong>O que será migrado</strong></td></tr>\n')
+    for key, letter, _, name, phrase in mig_keys:
+        w(f'<tr><td><strong>{letter}</strong></td><td><strong>{name}</strong><br><small>{phrase}</small></td>'
+          f'{cells(G[key])}</tr>\n')
+        if key == "relatorios":
+            for s, label in SUBGROUPS:
+                w(f'<tr><td></td><td>&nbsp;&nbsp;↳ {label}</td>{cells(d["subs"][s])}</tr>\n')
+    formula = " + ".join(g[1] for g in mig_keys)
+    w(f'<tr{hl}><td><strong>F</strong></td><td><strong>Total de linhas migráveis ({formula})</strong><br><small>'
+      'Soma dos grupos que serão migrados, incluindo filtros e relatórios.</small></td>'
+      f'{cells(d["mig"], True)}</tr>\n')
+    w('<tr><td colspan="9"><strong>O que não será migrado</strong></td></tr>\n')
+    for key, letter, _, name, phrase in non_keys:
+        w(f'<tr><td><strong>{letter}</strong></td><td><strong>{name}</strong><br><small>{phrase}</small></td>'
+          f'{cells(G[key])}</tr>\n')
+    nformula = " + ".join(g[1] for g in non_keys)
+    w(f'<tr{hl2}><td><strong>J</strong></td><td><strong>Total de linhas não migráveis ({nformula})</strong><br>'
+      f'<small>Soma dos grupos que ficam fora da migração.</small></td>{cells(d["non"], True)}</tr>\n')
+    w('</tbody></table></div>\n')
+
+    def sums(keys, field):
+        return " + ".join(fmt(G[g[0]][field]) for g in keys)
+    w('<div class="note-info"><p><strong>Fórmulas e conferência.</strong> '
+      f'Total de linhas migráveis (F) = {formula} = {sums(mig_keys, "total")} = '
+      f'<strong>{fmt(d["mig"]["total"])}</strong> linhas totais ({fmt(d["mig"]["code"])} de código, '
+      f'{fmt(d["mig"]["comment"])} comentários e {fmt(d["mig"]["blank"])} vazias). '
+      f'Total não migrável (J) = {nformula} = {sums(non_keys, "total")} = <strong>{fmt(d["non"]["total"])}</strong>. '
+      f'F + J = {fmt(d["mig"]["total"])} + {fmt(d["non"]["total"])} = <strong>{fmt(d["all"]["total"])}</strong>; '
+      f'total publicado = {fmt(t["total"])}; <strong>diferença = {fmt(diff)}</strong>. '
+      f'Arquivos: {" + ".join(fmt(G[g[0]]["files"]) for g in GROUPS)} = {fmt(d["all"]["files"])} '
+      f'(contados: {fmt(t["files"])}).</p></div>\n')
+    assert diff == 0   # se um dia o total mudar, este texto precisa trazer o novo valor, a diferença e o motivo
+
+    # Quantidades
+    w('<h3 style="margin-top:1.5rem">Quantidade de itens por grupo</h3>\n'
+      '<p class="desc"><strong>Item</strong> = uma unidade de código (<code>.pas</code>) junto com o desenho da sua '
+      'tela (<code>.dfm</code>), quando existe, ou um arquivo avulso (<code>.inc</code>, <code>.dpr</code>, '
+      '<code>.dpk</code>). Por isso há mais arquivos que itens. Cada quantidade é o número de itens listados no '
+      f'grupo, abaixo e na coluna <code>grupo</code> da <a href="{CSV_FILE.name}">lista por arquivo (CSV)</a>.</p>\n'
+      '<div class="table-wrap"><table><thead><tr><th>Grupo</th><th>Itens</th><th>Como ler</th></tr></thead><tbody>\n')
+    S = d["subs"]
+    reading = {
+        "telas": "telas migráveis (cada uma com código e desenho)",
+        "regras": "dependências: objetos de regra de negócio, objetos de acesso a dados e módulos de dados",
+        "comuns": "telas-base, componentes e utilitários compartilhados",
+        "relatorios": (f'{fmt(S["filtro"]["items"])} telas de filtro + {fmt(S["layout"]["items"])} layouts de '
+                       f'relatório + {fmt(S["apoio"]["items"])} rotinas de apoio'),
+        "montagem": "o programa e os arquivos de pacote",
+        "pacote_sem_uso": "units de pacote sem uso pelo Contab",
+        "tela_sem_chamada": "tela(s) sem chamada",
+    }
+    for key, letter, _, name, _ in GROUPS:
+        w(f'<tr><td>{letter} — {name}</td><td>{fmt(G[key]["items"])}</td><td>{reading[key]}</td></tr>\n')
+    w(f'<tr><td><strong>Total</strong></td><td><strong>{fmt(d["all"]["items"])}</strong></td><td>'
+      f'{fmt(d["mig"]["items"])} itens migráveis + {fmt(d["non"]["items"])} não migráveis</td></tr>\n'
+      '</tbody></table></div>\n')
+
+    # Listas
+    def item_tot(it):
+        v = zero()
+        for f in it["files"]:
+            add(v, counted[f])
+        return v
+
+    def item_table(key, kind=None):
+        rows = sorted((p for p, it in d["items"].items() if it["group"] == key), key=lambda x: rel(x).lower())
+        w('<div class="table-wrap"><table><thead><tr><th>#</th><th>Item</th>'
+          + ('<th>Tipo</th>' if kind else '') + '<th>Classe-base</th><th>Arquivos</th><th>Linhas totais</th>'
+          '<th>Linhas de código</th><th>Comentários</th><th>Vazias</th></tr></thead><tbody>\n')
+        for i, p in enumerate(rows, 1):
+            it, v = d["items"][p], None
+            v = item_tot(it)
+            w(f'<tr><td>{i}</td><td><code>{e(rel(p))}</code></td>'
+              + (f'<td>{kind[it["sub"]]}</td>' if kind else '')
+              + f'<td>{("<code>" + e(it["base"]) + "</code>") if it["base"] else "—"}</td><td>{fmt(v["files"])}</td>'
+              f'<td>{fmt(v["total"])}</td><td>{fmt(v["code"])}</td><td>{fmt(v["comment"])}</td>'
+              f'<td>{fmt(v["blank"])}</td></tr>\n')
+        w('</tbody></table></div>\n')
+        assert len(rows) == G[key]["items"]
+
+    def folder_table(key):
+        by = defaultdict(lambda: dict(zero(), items=0))
+        for p, it in d["items"].items():
+            if it["group"] != key:
+                continue
+            k = "/".join(rel(p).split("/")[:2]) if rel(p).count("/") > 1 else top_folder(rel(p))
+            by[k]["items"] += 1
+            for f in it["files"]:
+                add(by[k], counted[f])
+        w('<div class="table-wrap"><table><thead><tr><th>Pasta</th><th>Itens</th><th>Arquivos</th><th>Linhas totais'
+          '</th><th>Linhas de código</th><th>Comentários</th><th>Vazias</th></tr></thead><tbody>\n')
+        for k in sorted(by, key=str.lower):
+            v = by[k]
+            w(f'<tr><td><code>{e(k)}</code></td><td>{fmt(v["items"])}</td><td>{fmt(v["files"])}</td>'
+              f'<td>{fmt(v["total"])}</td><td>{fmt(v["code"])}</td><td>{fmt(v["comment"])}</td>'
+              f'<td>{fmt(v["blank"])}</td></tr>\n')
+        v = G[key]
+        w(f'<tr><td><strong>Total do grupo</strong></td><td><strong>{fmt(v["items"])}</strong></td>'
+          f'<td><strong>{fmt(v["files"])}</strong></td><td><strong>{fmt(v["total"])}</strong></td>'
+          f'<td><strong>{fmt(v["code"])}</strong></td><td><strong>{fmt(v["comment"])}</strong></td>'
+          f'<td><strong>{fmt(v["blank"])}</strong></td></tr>\n</tbody></table></div>\n')
+        assert sum(x["items"] for x in by.values()) == v["items"]
+
+    w('<h3 style="margin-top:1.5rem">Itens de cada grupo</h3>\n')
+    kinds = {"filtro": "filtro", "layout": "relatório", "apoio": "apoio"}
+    for key, letter, _, name, _ in GROUPS:
+        v = G[key]
+        w(f'<details><summary><strong>{letter} — {name}</strong> — {fmt(v["items"])} itens, {fmt(v["files"])} '
+          f'arquivos, {fmt(v["total"])} linhas</summary>\n')
+        if key in ("regras", "comuns", "pacote_sem_uso"):
+            w('<p class="desc">Resumo por pasta; a relação item a item está na coluna <code>grupo</code> da '
+              f'<a href="{CSV_FILE.name}">lista por arquivo (CSV)</a>.</p>\n')
+            folder_table(key)
+        else:
+            item_table(key, kinds if key == "relatorios" else None)
+        w('</details>\n')
+
+    # Critérios
+    w('<h3 style="margin-top:1.5rem">Como cada arquivo foi colocado em um grupo</h3>\n'
+      '<p class="desc">Só o código-fonte da pasta <code>Módulos Contab-Emprestimo</code> foi usado (tipo do arquivo, '
+      'quem cita quem em <code>uses</code>, pasta, nome da unit e a classe-base declarada no fonte). Nenhum documento '
+      'de inventário foi consultado. As regras são aplicadas nesta ordem e o arquivo fica no primeiro grupo que '
+      'servir; o <code>.dfm</code> acompanha sempre a sua unit.</p>\n<ol>\n'
+      f'<li><strong>{GROUP["montagem"][3]}:</strong> arquivos <code>.dpr</code> e <code>.dpk</code>. O '
+      f'<code>{PROG}</code> tem {fmt(counted[a.entry]["total"])} linhas, das quais '
+      f'{fmt(counted[a.entry]["comment"])} são o histórico de versões em comentário.</li>\n'
+      f'<li><strong>{GROUP["pacote_sem_uso"][3]}:</strong> units que entraram na contagem só por estarem na lista '
+      '<code>contains</code> de um pacote carregado pelo programa (vínculo “contains” da tabela “Por vínculo”), sem '
+      'nenhuma cadeia de <code>uses</code> que parta do programa.</li>\n'
+      f'<li><strong>{GROUP["tela_sem_chamada"][3]}:</strong> tela do módulo declarada no <code>{PROG}</code> que '
+      'nenhum outro fonte contado cita em <code>uses</code> e que o programa não cria ao iniciar.</li>\n'
+      f'<li><strong>{GROUP["relatorios"][3]}:</strong> units da pasta <code>{MODULE}/Reports</code> e units '
+      '<code>uCtrlRpt*</code> do módulo. Layout de relatório = classe-base <code>TFrmCmReport</code>; tela de filtro '
+      '= as demais telas; rotina de apoio = unit sem tela.</li>\n'
+      f'<li><strong>{GROUP["regras"][3]}:</strong> módulos de dados (classe-base <code>TDataModule</code>) e units '
+      'das pastas <code>CtrlObjects</code>/<code>DbObjects</code> ou de nome <code>uCtrl*</code>/<code>uDb*</code>, '
+      'do módulo ou das dependências.</li>\n'
+      f'<li><strong>{GROUP["telas"][3]}:</strong> units da pasta <code>{MODULE}</code> que têm tela '
+      '(<code>{$R *.DFM}</code>).</li>\n'
+      f'<li><strong>{GROUP["comuns"][3]}:</strong> todo o restante alcançado pelo programa — telas-base e telas '
+      'comuns da pasta <code>CM</code>, componentes e funções de uso geral.</li>\n</ol>\n'
+      '<p class="desc"><strong>Limites desta leitura:</strong> a classificação é estática (o sistema não foi '
+      'executado). Os grupos H e I indicam ausência de referência no código do Contab; se a equipe decidir migrar '
+      'algum deles, basta somar as linhas do grupo ao total migrável. Formulários <code>.dfm</code> em formato '
+      'binário não têm linhas de texto e continuam fora do total, como na contagem original.</p>\n')
+    return "".join(out)
+
+
+PFC99_BEGIN = "<!-- PFC-99:inicio — gerado por docs/tools/contagem_linhas_contab.py --write; não editar manualmente -->"
+PFC99_END = "<!-- PFC-99:fim -->"
+
+
+def sfp_fragment(r):
+    """A mesma análise, como seção da página da recontagem do CONTAB (PFC-87)."""
+    return (PFC99_BEGIN + '\n<section id="s5-distribuicao-linhas"><div class="section-title">5. Distribuição das '
+            'linhas de código — o que é migrável e o que não é (PFC-99)</div>\n'
+            f'<p class="desc">Mesmo quadro e mesmos números da página <a href="{PAGE.name}#distribuicao">Quantidade '
+            'de linhas — Contab</a>. É uma contagem de linhas de código-fonte; não altera os pontos de função '
+            'desta recontagem.</p>\n' + render_distribution(r) + '</section>\n' + PFC99_END + '\n')
+
+
+def sfp_with_fragment(r):
+    text = SFP_PAGE.read_text(encoding="utf-8")
+    frag = sfp_fragment(r)
+    if PFC99_BEGIN in text:
+        i, j = text.index(PFC99_BEGIN), text.index(PFC99_END) + len(PFC99_END) + 1
+        return text[:i] + frag + text[j:]
+    anchor = '<section><div class="section-title">🔗 Navegação</div>'
+    assert text.count(anchor) == 1, f"{SFP_PAGE.name}: ponto de inserção não encontrado"
+    return text.replace(anchor, frag + "\n" + anchor, 1)
+
+
 def zero_unlinked():
     d = {"files": 0}
     d.update({e: 0 for e in SOURCE_EXT})
@@ -593,16 +967,23 @@ LINK_SHORT = {"programa": "programa", "dpr": "unit do .dpr", "uses": "uses a par
 def render_csv(r):
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";", lineterminator="\n")
+    dist = r.get("dist")
+    extra = ["grupo", "migravel", "item", "criterio_do_grupo"] if dist else []
     w.writerow(["arquivo", "pasta", "tipo", "linhas_totais", "brancos", "comentarios", "codigo", "vinculo",
-                "evidencia"])
+                "evidencia"] + extra)
     a = r["a"]
     for p in sorted(r["counted"], key=lambda x: rel(x).lower()):
         c = r["counted"][p]
         code, ev = a.link[p]
+        more = []
+        if dist:
+            g, _, why, item = dist["info"][p]
+            more = [f"{GROUP[g][1]} - {GROUP[g][3]}", "sim" if GROUP[g][2] else "não", rel(item), why]
         w.writerow([rel(p), top_folder(rel(p)), p.suffix.lower(), c["total"], c["blank"], c["comment"], c["code"],
-                    LINK_SHORT[code], ev])
+                    LINK_SHORT[code], ev] + more)
     t = r["total"]
-    w.writerow(["TOTAL", "", f"{t['files']} arquivos", t["total"], t["blank"], t["comment"], t["code"], "", ""])
+    w.writerow(["TOTAL", "", f"{t['files']} arquivos", t["total"], t["blank"], t["comment"], t["code"], "", ""]
+               + [""] * len(extra))
     return buf.getvalue()
 
 
@@ -674,6 +1055,12 @@ def render(r):
       '<code>REVISAO-PFC-85.md</code>) ou da contagem da Migração NEXUS foi usado; nada é estimado. Esta contagem de '
       f'linhas complementa {SFP_REF} e não altera os totais de pontos de função.</p></div>\n'
       '</section>\n\n')
+
+    if r.get("dist"):
+        w('<section id="distribuicao"><div class="section-title">🧩 Distribuição das linhas por grupo — o que é '
+          'migrável e o que não é (PFC-99)</div>\n' + render_distribution(r) +
+          f'<p class="desc">O mesmo quadro está publicado na página <a href="{SFP_PAGE.name}#s5-distribuicao-linhas">'
+          'Recontagem CONTAB (PFC-87)</a>.</p>\n</section>\n\n')
 
     def cells(v, strong=False):
         s, es = ("<strong>", "</strong>") if strong else ("", "")
@@ -1001,6 +1388,14 @@ def main(doc=None):
     for code, _ in links():
         v = r["by_link"].get(code, zero())
         print(f"  vínculo {code:9} {v['files']:>5} arq {v['total']:>9} linhas")
+    if r.get("dist"):
+        d = r["dist"]
+        for key, letter, mig, name, _ in GROUPS:
+            v = d["groups"][key]
+            print(f"  grupo {letter} {name[:48]:48} {v['items']:>4} itens {v['files']:>4} arq {v['total']:>8} linhas "
+                  f"{v['code']:>8} código {v['comment']:>6} coment. {v['blank']:>6} vazias")
+        print(f"  migrável: {d['mig']['total']}  não migrável: {d['non']['total']}  "
+              f"diferença para o total: {d['all']['total'] - t['total']}")
     print(f"Não localizados: {len(a.missing_pkgs)} pacotes, {len(a.missing_units)} units, "
           f"{len(set(a.missing_paths))} caminhos; ambiguidades: {len(a.ambiguous)}; .dfm binários: "
           f"{len(r['binary_dfm'])}; ilegíveis: {len(r['unreadable'])}")
@@ -1009,12 +1404,17 @@ def main(doc=None):
         PAGE.write_text(page, encoding="utf-8", newline="\n")
         CSV_FILE.write_text(table, encoding="utf-8", newline="\n")
         INDEX.write_text(index_with_item(r), encoding="utf-8", newline="\n")
+        if r.get("dist"):
+            SFP_PAGE.write_text(sfp_with_fragment(r), encoding="utf-8", newline="\n")
+            print(f"Gravado: seção PFC-99 em {SFP_PAGE.relative_to(REPO)}")
         print(f"Gravado: {PAGE.relative_to(REPO)}, {CSV_FILE.relative_to(REPO)} e item em {INDEX.relative_to(REPO)}")
     elif args.check:
         bad = [f for f, want in ((PAGE, page), (CSV_FILE, table))
                if not f.exists() or f.read_text(encoding="utf-8") != want]
         if index_item(r) not in INDEX.read_text(encoding="utf-8"):
             bad.append(INDEX)
+        if r.get("dist") and sfp_fragment(r) not in SFP_PAGE.read_text(encoding="utf-8"):
+            bad.append(SFP_PAGE)
         if bad:
             print("ERRO: difere da recontagem (rode --write): " + ", ".join(str(f.relative_to(REPO)) for f in bad))
             return 1
