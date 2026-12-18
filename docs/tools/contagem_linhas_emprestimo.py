@@ -23,6 +23,11 @@ a única exceção é a coluna "Linhas totais módulo" e a conferência do PFC-9
 número da contagem do CONTAB, da Migração NEXUS ou de documentos de inventário é reaproveitado: tudo é recontado a
 partir dos arquivos. O percurso do CONTAB é refeito aqui apenas para informar quantos arquivos as duas contagens têm
 em comum (seção "Arquivos em comum com a contagem do CONTAB"), para que os dois totais não sejam somados.
+
+PFC-100 — distribuição por grupo: o mesmo quadro A–J do CONTAB (PFC-99), com as mesmas regras 1 a 3 (arquivos de
+montagem, units só de pacote, telas sem chamada) e regras próprias a partir da 4 (ver classify_emprestimo), porque o
+EMPRÉSTIMO não tem pasta Reports nem CtrlObjects/DbObjects: os relatórios e as telas-base são reconhecidos pela
+classe-base declarada no fonte. Só o código da pasta "Módulos Contab-Emprestimo" é usado. O total não muda.
 """
 import sys
 from pathlib import Path
@@ -32,6 +37,99 @@ import contagem_linhas_contab as base  # noqa: E402
 
 fmt = base.fmt
 OWN = ("EMPRESTIMO", "EMPRESTIMOBPL")
+
+# ---------------------------------------------------------------------------------------------------------------
+# PFC-100 — regras de agrupamento do EMPRÉSTIMO (a partir da regra 4; as regras 1 a 3 são as do CONTAB)
+# ---------------------------------------------------------------------------------------------------------------
+LAYOUT_BASES = {"tdtmreports", "tfrmcmreport"}                        # desenho do relatório impresso
+FILTER_BASES = {"tcfgrel", "tfrmparamreports_padrao", "tcmparamrel", "tfrmconfigrelatorio"}   # tela de parâmetros
+REPORT_PREFIXES = ("crel", "drel", "fprel", "fdrel")                  # nomes de unit de relatório do módulo
+REPORT_HELPERS = ("uctrlrpt", "ucmctrlrpt")                           # rotina sem tela que monta dados de relatório
+CM_RULE_DIRS = {"regra", "regramt"}                                   # subpastas de CM com o motor de regras/cálculo
+
+
+def heirs(a, p):
+    """Units contadas (fora a própria) que declaram uma classe derivada de uma classe declarada em p."""
+    if not hasattr(a, "_derived"):
+        a._derived, a._classes = {}, {}
+        for q in a.order:
+            if q.suffix.lower() != ".pas":
+                continue
+            found = base.CLASS_RE.findall(base.nx.read_text(q))
+            a._classes[q] = [n.lower() for n, _ in found]
+            for _, parent in found:
+                a._derived.setdefault(parent.lower(), set()).add(q)
+    out = set()
+    for n in a._classes.get(p, ()):
+        out |= a._derived.get(n, set())
+    return out - {p}
+
+
+def classify_emprestimo(a, p, form, own):
+    """(grupo, subgrupo, motivo) de um .pas/.inc que não caiu nas regras 1 a 3. form = classe-base da tela (ou None)."""
+    parts, stem = base.rel(p).lower().split("/"), p.stem.lower()
+    low = form.lower() if form else None
+    where = " do próprio módulo" if own else " compartilhada"
+    if form is not None and heirs(a, p):
+        return "comuns", "", f"tela-base{where} (outras telas herdam dela; classe-base {form})"
+    if stem.startswith(REPORT_HELPERS):
+        return "relatorios", "apoio", "rotina de apoio de relatório (unit uCtrlRpt*/uCmCtrlRpt*, sem formulário)"
+    if low in LAYOUT_BASES:
+        return "relatorios", "layout", f"layout de relatório (classe-base {form})"
+    if low in FILTER_BASES or (own and form is not None and stem.startswith(REPORT_PREFIXES)):
+        return "relatorios", "filtro", f"tela de filtro de relatório (classe-base {form})"
+    if low == "tdatamodule":
+        return "regras", "", "módulo de dados (classe-base TDataModule)"
+    if low == "tframe":
+        return "comuns", "", f"moldura{where} reutilizada dentro de várias telas (classe-base TFrame)"
+    if form is not None and own:
+        if low == "tform":
+            return "comuns", "", "tela de apoio do próprio módulo (aguarde/progresso; classe-base TForm)"
+        return "telas", "", f"tela do módulo (classe-base {form})"
+    if form is not None:
+        return "comuns", "", f"tela comum compartilhada (classe-base {form})"
+    if own:
+        if p.suffix.lower() == ".pas" and not a.users.get(p):
+            return "comuns", "", "utilitário do próprio módulo (unit sem tela que nenhuma tela ou rotina cita)"
+        return "regras", "", "unit sem tela do módulo (cálculo, integração e funções do Empréstimo)"
+    if base.RULE_DIRS & set(parts[:-1]) or stem.startswith(("uctrl", "udb")):
+        return "regras", "", "objeto de regra de negócio/acesso a dados (pasta CtrlObjects/DbObjects ou uCtrl*/uDb*)"
+    if parts[0] != "cm" or (len(parts) > 2 and parts[1] in CM_RULE_DIRS):
+        return "regras", "", ("unit sem tela de pacote de negócio (pasta de outro módulo ou CM/Regra, CM/RegraMT)")
+    return "comuns", "", "componente ou utilitário compartilhado"
+
+
+def criteria_items():
+    g = base.GROUP
+    return (
+        f'<li><strong>{g["comuns"][3]} — telas-base:</strong> unit com tela da qual outras telas contadas herdam '
+        '(por exemplo <code>CRel</code>, <code>FWizardMTEP</code>, <code>FSairAjudaImob</code>, de '
+        '<code>EMPRESTIMOBPL/Objetos</code>, e as telas-base da pasta <code>CM</code>). Esta regra vem antes das de '
+        'relatório e de tela para que a tela-base não seja contada como tela nem como relatório.</li>\n'
+        f'<li><strong>{g["relatorios"][3]}:</strong> o Emprestimo não tem pasta <code>Reports</code>; o relatório é '
+        'reconhecido pela classe-base, em qualquer pasta. Layout de relatório = classe-base <code>TdtmReports</code> '
+        'ou <code>TFrmCmReport</code> (units <code>dRel*</code>); tela de filtro = classe-base <code>TcfgRel</code>, '
+        '<code>TfrmParamReports_Padrao</code>, <code>TCMParamRel</code> ou <code>TFrmConfigRelatorio</code>, e as '
+        'units com tela do módulo de nome <code>CRel*</code>, <code>dRel*</code>, <code>FPRel*</code> ou '
+        '<code>FDRel*</code>; rotina de apoio = unit sem tela de nome <code>uCtrlRpt*</code>/<code>uCmCtrlRpt*</code>. '
+        'Entram aqui também os relatórios de outros módulos que o programa usa (2ª via de contracheque da '
+        '<code>FOLHA</code> e relatórios de <code>CM/TotalPrev</code>).</li>\n'
+        f'<li><strong>{g["regras"][3]}:</strong> módulos de dados (classe-base <code>TDataModule</code>); units sem '
+        'tela das pastas <code>EMPRESTIMO</code> e <code>EMPRESTIMOBPL</code> citadas por alguma tela ou rotina '
+        '(cálculo, integração e funções do Empréstimo, como <code>UCalcEmptmo</code> e <code>UIntegraEmptmo</code>); '
+        'units das pastas <code>CtrlObjects</code>/<code>DbObjects</code> ou de nome <code>uCtrl*</code>/'
+        '<code>uDb*</code>; e as demais units sem tela das dependências de negócio — todas as pastas de dependência '
+        'fora de <code>CM</code>, mais <code>CM/Regra</code> e <code>CM/RegraMT</code> (motor de regras e fórmulas).'
+        '</li>\n'
+        f'<li><strong>{g["telas"][3]}:</strong> units das pastas <code>EMPRESTIMO</code> e <code>EMPRESTIMOBPL</code> '
+        'que têm tela (<code>{$R *.DFM}</code>) e não caíram nas regras anteriores, incluindo as consultas em tela '
+        '(units <code>R*</code>) e a tela principal. Ficam de fora, em “Compartilhados e utilitários”, as molduras '
+        '(classe-base <code>TFrame</code>, units <code>m*</code>, que são pedaços de tela usados dentro de várias '
+        'telas) e as telas de apoio de classe-base <code>TForm</code> (aguarde/progresso).</li>\n'
+        f'<li><strong>{g["comuns"][3]} — restante:</strong> tudo o mais que o programa alcança — telas comuns, '
+        'molduras, componentes visuais e funções de uso geral da pasta <code>CM</code> (fora <code>CM/Regra</code> e '
+        '<code>CM/RegraMT</code>), telas das outras dependências, arquivos <code>.inc</code> e units sem tela do '
+        'módulo que nenhuma tela ou rotina cita.</li>\n')
 
 
 def searchpath_note():
@@ -128,7 +226,21 @@ def main():
         MODULE="EMPRESTIMO", ENTRY="EMPRESTIMO/Fontes/emprestimo.dpr", DOF="EMPRESTIMO/Fontes/emprestimo.dof",
         NAME="Emprestimo", CARD="PFC-93", TOOL="contagem_linhas_emprestimo.py", PROG="emprestimo.dpr",
         DOFN="emprestimo.dof", EXE="emprestimo.exe", OTHER="o CONTAB",
-        GROUPING=False,   # o quadro de distribuição por grupo (PFC-99) é só do CONTAB
+        # PFC-100: mesmo quadro do CONTAB (PFC-99), só nesta página, com regras de agrupamento próprias
+        GROUPING=True, SFP_PAGE=None, DIST_CARD="PFC-100", MODULE_CLASSIFY=classify_emprestimo,
+        CRITERIA_ITEMS=criteria_items,
+        CRITERIA_NOTE=(" A classificação usou somente o código-fonte dessa pasta, sem consulta a documentação, "
+                       "inventários ou outros artefatos. As regras 1 a 3 são as mesmas do Contab; as seguintes foram ajustadas ao Emprestimo, que "
+                       "tem programa e pacotes próprios (<code>EMPRESTIMO</code> e <code>EMPRESTIMOBPL</code>) e "
+                       "organiza relatórios e telas-base de outra forma."),
+        GROUPS=[g[:3] + tuple(x.replace("Contab", "Emprestimo") for x in g[3:]) if g[0] != "telas" else
+                g[:3] + ("Telas do Emprestimo",
+                         "Telas que o usuário abre no Emprestimo (cadastros, execuções, cancelamentos, consultas e a "
+                         "tela principal), com o código e o desenho de cada tela.")
+                for g in base.GROUPS],
+        READING={"regras": "dependências: módulos de dados, units de cálculo e integração do Empréstimo e objetos de "
+                           "regra de negócio e de acesso a dados dos pacotes de negócio",
+                 "comuns": "telas-base, molduras, telas comuns, componentes e utilitários compartilhados"},
         PAGE=base.OUT_DIR / "quantidade-linhas-emprestimo.html",
         CSV_FILE=base.OUT_DIR / "quantidade-linhas-emprestimo-arquivos.csv",
         HEADER_DESC=("Linhas de código-fonte do módulo <code>EMPRESTIMO</code> (Empréstimo, programa "
