@@ -128,6 +128,7 @@ def main():
         MODULE="EMPRESTIMO", ENTRY="EMPRESTIMO/Fontes/emprestimo.dpr", DOF="EMPRESTIMO/Fontes/emprestimo.dof",
         NAME="Emprestimo", CARD="PFC-93", TOOL="contagem_linhas_emprestimo.py", PROG="emprestimo.dpr",
         DOFN="emprestimo.dof", EXE="emprestimo.exe", OTHER="o CONTAB",
+        GROUPING=False,   # o quadro de distribuição por grupo (PFC-99) é só do CONTAB
         PAGE=base.OUT_DIR / "quantidade-linhas-emprestimo.html",
         CSV_FILE=base.OUT_DIR / "quantidade-linhas-emprestimo-arquivos.csv",
         HEADER_DESC=("Linhas de código-fonte do módulo <code>EMPRESTIMO</code> (Empréstimo, programa "
