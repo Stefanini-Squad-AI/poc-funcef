@@ -39,7 +39,7 @@ Resolução de um nome de unit (ordem do compilador; maiúsculas/minúsculas ind
   Mais de um candidato no mesmo passo = ambiguidade: nenhum é escolhido nem contado; o caso é listado na página.
   Nenhum candidato = dependência não localizada na pasta (VCL/RTL do Delphi, componentes de terceiros etc.): listada.
 
-PFC-99 — distribuição por grupo: cada arquivo contado é colocado em um único grupo (telas, dependências,
+PFC-99 (CONTAB) e PFC-100 (EMPRÉSTIMO, com regras próprias em contagem_linhas_emprestimo.py) — distribuição por grupo: cada arquivo contado é colocado em um único grupo (telas, dependências,
 compartilhados, filtros e relatórios, e três grupos não migráveis); o quadro sai na página, na seção 5 de
 recontagem-contab-pfc87.html e nas colunas grupo/migravel/item/criterio_do_grupo do CSV. A soma dos grupos tem de
 ser igual ao total (assert). Regras em classify().
@@ -96,8 +96,15 @@ INDEX_DESC = ("Linhas totais, brancos, comentários e código do módulo CONTAB 
               "<code>Contab.dpr</code> na pasta Módulos Contab-Emprestimo, cada arquivo contado uma única vez (PFC-92).")
 EXTRA_SECTION = None               # função(r) -> HTML de seção adicional antes das limitações
 EXTRA_CRITERIA = ""                # itens <li> adicionais da lista de critérios
-GROUPING = True                    # PFC-99: quadro de distribuição por grupo (só o CONTAB; o EMPRÉSTIMO desliga)
+GROUPING = True                    # PFC-99/PFC-100: quadro de distribuição por grupo
 SFP_PAGE = OUT_DIR / "recontagem-contab-pfc87.html"   # PFC-99: a mesma análise é publicada também nesta página
+                                   # (None = não publicar em outra página; é o caso do EMPRÉSTIMO, PFC-100)
+DIST_CARD = "PFC-99"               # card da distribuição por grupo (título da seção)
+MODULE_CLASSIFY = None             # PFC-100: função(a, p, base, own) -> (grupo, subgrupo, motivo), com as regras
+                                   # próprias do módulo a partir da regra 4 (None = regras do CONTAB)
+CRITERIA_ITEMS = None              # PFC-100: função() -> itens <li> das regras 4 em diante (None = texto do CONTAB)
+CRITERIA_NOTE = ""                 # PFC-100: frase adicional no fim do parágrafo de abertura dos critérios
+READING = {}                       # PFC-100: textos da coluna "Como ler" que diferem dos do CONTAB (por grupo)
 
 
 def setup(**kw):
@@ -105,6 +112,8 @@ def setup(**kw):
     unknown = set(kw) - set(globals())
     assert not unknown, unknown
     globals().update(kw)
+    if "GROUPS" in kw:
+        globals()["GROUP"] = {g[0]: g for g in kw["GROUPS"]}
 
 SOURCE_EXT = nx.SOURCE_EXT
 PASCAL_EXT = nx.PASCAL_EXT
@@ -617,7 +626,7 @@ GROUPS = [
 GROUP = {g[0]: g for g in GROUPS}
 SUBGROUPS = [("filtro", "telas de filtro"), ("layout", "layouts de relatório"),
              ("apoio", "rotinas de apoio dos relatórios")]
-CLASS_RE = re.compile(r"^[ \t]*(T\w+)[ \t]*=[ \t]*class[ \t]*\([ \t]*(T\w+)", re.I | re.M)
+CLASS_RE = re.compile(r"^[ \t]*(?:type[ \t]+)?(T\w+)[ \t]*=[ \t]*class[ \t]*\([ \t]*(T\w+)", re.I | re.M)
 DFM_HEAD = re.compile(r"^\s*(?:object|inherited)\s+\w+\s*:\s*(\w+)", re.I)
 RULE_DIRS = {"ctrlobjects", "dbobjects", "ctrlobjetos", "dbobjetos"}
 
@@ -666,6 +675,8 @@ def classify(a, p, body):
         names = [n.lower() for n, _ in CLASS_RE.findall(nx.read_text(p))]
         if base is not None and not any(re.search(r"\b" + re.escape(n) + r"\b", body) for n in names):
             return "tela_sem_chamada", "", f"declarada no {PROG}; nenhum outro fonte a cita e o programa não a cria"
+    if MODULE_CLASSIFY:
+        return MODULE_CLASSIFY(a, p, base, own)
     if own and ("reports" in parts or stem.startswith("uctrlrpt")):
         if base is None:
             return "relatorios", "apoio", "rotina de apoio de relatório (sem formulário)"
@@ -760,7 +771,7 @@ def render_distribution(r):
                      (d["non"]["total"], "Linhas não migráveis")):
         w(f'  <div class="stat"><div class="n">{fmt(n)}</div><div class="l">{label}</div></div>\n')
     w('</div>\n')
-    w(f'<p class="desc">As <strong>{fmt(t["total"])}</strong> linhas totais do Contab e das suas dependências '
+    w(f'<p class="desc">As <strong>{fmt(t["total"])}</strong> linhas totais do {NAME} e das suas dependências '
       '(com comentários e linhas vazias) distribuídas em grupos. Cada um dos '
       f'{fmt(t["files"])} arquivos contados está em um único grupo; o total não mudou, só foi repartido. '
       'Em cada linha do quadro: linhas de código + comentários + vazias = linhas totais.</p>\n')
@@ -775,7 +786,7 @@ def render_distribution(r):
     w('<div class="table-wrap"><table><thead><tr><th>Nº</th><th>Grupo — o que contém</th><th>Itens</th>'
       '<th>Arquivos</th><th>Linhas totais</th><th>Linhas de código</th><th>Comentários</th><th>Vazias</th>'
       '<th>% do total</th></tr></thead><tbody>\n')
-    w(f'<tr{hl2}><td><strong>A</strong></td><td><strong>Total geral do Contab e dependências</strong><br><small>Tudo '
+    w(f'<tr{hl2}><td><strong>A</strong></td><td><strong>Total geral do {NAME} e dependências</strong><br><small>Tudo '
       f'o que foi contado: o programa <code>{PROG}</code> e o que ele alcança na pasta.</small></td>'
       f'{cells(d["all"], True)}</tr>\n')
     w('<tr><td colspan="9"><strong>O que será migrado</strong></td></tr>\n')
@@ -826,9 +837,10 @@ def render_distribution(r):
         "relatorios": (f'{fmt(S["filtro"]["items"])} telas de filtro + {fmt(S["layout"]["items"])} layouts de '
                        f'relatório + {fmt(S["apoio"]["items"])} rotinas de apoio'),
         "montagem": "o programa e os arquivos de pacote",
-        "pacote_sem_uso": "units de pacote sem uso pelo Contab",
+        "pacote_sem_uso": f"units de pacote sem uso pelo {NAME}",
         "tela_sem_chamada": "tela(s) sem chamada",
     }
+    reading.update(READING)
     for key, letter, _, name, _ in GROUPS:
         w(f'<tr><td>{letter} — {name}</td><td>{fmt(G[key]["items"])}</td><td>{reading[key]}</td></tr>\n')
     w(f'<tr><td><strong>Total</strong></td><td><strong>{fmt(d["all"]["items"])}</strong></td><td>'
@@ -900,7 +912,7 @@ def render_distribution(r):
       '<p class="desc">Só o código-fonte da pasta <code>Módulos Contab-Emprestimo</code> foi usado (tipo do arquivo, '
       'quem cita quem em <code>uses</code>, pasta, nome da unit e a classe-base declarada no fonte). Nenhum documento '
       'de inventário foi consultado. As regras são aplicadas nesta ordem e o arquivo fica no primeiro grupo que '
-      'servir; o <code>.dfm</code> acompanha sempre a sua unit.</p>\n<ol>\n'
+      'servir; o <code>.dfm</code> acompanha sempre a sua unit.' + CRITERIA_NOTE + '</p>\n<ol>\n'
       f'<li><strong>{GROUP["montagem"][3]}:</strong> arquivos <code>.dpr</code> e <code>.dpk</code>. O '
       f'<code>{PROG}</code> tem {fmt(counted[a.entry]["total"])} linhas, das quais '
       f'{fmt(counted[a.entry]["comment"])} são o histórico de versões em comentário.</li>\n'
@@ -909,6 +921,7 @@ def render_distribution(r):
       'nenhuma cadeia de <code>uses</code> que parta do programa.</li>\n'
       f'<li><strong>{GROUP["tela_sem_chamada"][3]}:</strong> tela do módulo declarada no <code>{PROG}</code> que '
       'nenhum outro fonte contado cita em <code>uses</code> e que o programa não cria ao iniciar.</li>\n'
+      + (CRITERIA_ITEMS() if CRITERIA_ITEMS else
       f'<li><strong>{GROUP["relatorios"][3]}:</strong> units da pasta <code>{MODULE}/Reports</code> e units '
       '<code>uCtrlRpt*</code> do módulo. Layout de relatório = classe-base <code>TFrmCmReport</code>; tela de filtro '
       '= as demais telas; rotina de apoio = unit sem tela.</li>\n'
@@ -918,9 +931,9 @@ def render_distribution(r):
       f'<li><strong>{GROUP["telas"][3]}:</strong> units da pasta <code>{MODULE}</code> que têm tela '
       '(<code>{$R *.DFM}</code>).</li>\n'
       f'<li><strong>{GROUP["comuns"][3]}:</strong> todo o restante alcançado pelo programa — telas-base e telas '
-      'comuns da pasta <code>CM</code>, componentes e funções de uso geral.</li>\n</ol>\n'
+      'comuns da pasta <code>CM</code>, componentes e funções de uso geral.</li>\n') + '</ol>\n'
       '<p class="desc"><strong>Limites desta leitura:</strong> a classificação é estática (o sistema não foi '
-      'executado). Os grupos H e I indicam ausência de referência no código do Contab; se a equipe decidir migrar '
+      'executado). Os grupos H e I indicam ausência de referência no código do ' + NAME + '; se a equipe decidir migrar '
       'algum deles, basta somar as linhas do grupo ao total migrável. Formulários <code>.dfm</code> em formato '
       'binário não têm linhas de texto e continuam fora do total, como na contagem original.</p>\n')
     return "".join(out)
@@ -1058,9 +1071,9 @@ def render(r):
 
     if r.get("dist"):
         w('<section id="distribuicao"><div class="section-title">🧩 Distribuição das linhas por grupo — o que é '
-          'migrável e o que não é (PFC-99)</div>\n' + render_distribution(r) +
-          f'<p class="desc">O mesmo quadro está publicado na página <a href="{SFP_PAGE.name}#s5-distribuicao-linhas">'
-          'Recontagem CONTAB (PFC-87)</a>.</p>\n</section>\n\n')
+          f'migrável e o que não é ({DIST_CARD})</div>\n' + render_distribution(r) +
+          (f'<p class="desc">O mesmo quadro está publicado na página <a href="{SFP_PAGE.name}#s5-distribuicao-linhas">'
+           'Recontagem CONTAB (PFC-87)</a>.</p>\n' if SFP_PAGE else '') + '</section>\n\n')
 
     def cells(v, strong=False):
         s, es = ("<strong>", "</strong>") if strong else ("", "")
@@ -1404,7 +1417,7 @@ def main(doc=None):
         PAGE.write_text(page, encoding="utf-8", newline="\n")
         CSV_FILE.write_text(table, encoding="utf-8", newline="\n")
         INDEX.write_text(index_with_item(r), encoding="utf-8", newline="\n")
-        if r.get("dist"):
+        if r.get("dist") and SFP_PAGE:
             SFP_PAGE.write_text(sfp_with_fragment(r), encoding="utf-8", newline="\n")
             print(f"Gravado: seção PFC-99 em {SFP_PAGE.relative_to(REPO)}")
         print(f"Gravado: {PAGE.relative_to(REPO)}, {CSV_FILE.relative_to(REPO)} e item em {INDEX.relative_to(REPO)}")
@@ -1413,7 +1426,7 @@ def main(doc=None):
                if not f.exists() or f.read_text(encoding="utf-8") != want]
         if index_item(r) not in INDEX.read_text(encoding="utf-8"):
             bad.append(INDEX)
-        if r.get("dist") and sfp_fragment(r) not in SFP_PAGE.read_text(encoding="utf-8"):
+        if r.get("dist") and SFP_PAGE and sfp_fragment(r) not in SFP_PAGE.read_text(encoding="utf-8"):
             bad.append(SFP_PAGE)
         if bad:
             print("ERRO: difere da recontagem (rode --write): " + ", ".join(str(f.relative_to(REPO)) for f in bad))
