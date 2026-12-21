@@ -223,6 +223,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/caf.html` registra hoje 66 PE + 59 AL = 716,6 SFP. Este número NÃO
@@ -399,6 +409,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/irrf.html` registra hoje 65 PE + 52 AL = 663,0 SFP. Este número NÃO
@@ -576,6 +596,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/cfinan.html` registra hoje 65 PE + 46 AL = 621,0 SFP. Este número NÃO
@@ -754,6 +784,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/cpagar.html` registra hoje 119 PE + 45 AL = 862,4 SFP. Este número NÃO
@@ -931,6 +971,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/creceber.html` registra hoje 91 PE + 40 AL = 698,6 SFP. Este número NÃO
@@ -1108,6 +1158,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/alienacao.html` registra hoje 38 PE + 49 AL = 517,8 SFP. Este número NÃO
@@ -1285,6 +1345,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/investimob.html` registra hoje 77 PE + 82 AL = 928,2 SFP. Este número NÃO
@@ -1463,6 +1533,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/adminimob.html` registra hoje 96 PE + 82 AL = 1.015,6 SFP. Este número NÃO
@@ -1640,6 +1720,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/modbas.html` registra hoje 29 PE + 26 AL = 315,4 SFP. Este número NÃO
@@ -1816,6 +1906,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/contrato.html` registra hoje 38 PE + 40 AL = 454,8 SFP. Este número NÃO
@@ -1995,6 +2095,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/modacesso.html` registra hoje 26 PE + 21 AL = 266,6 SFP. Este número NÃO
@@ -2172,6 +2282,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/modben.html` registra hoje 7 PE + 12 AL = 116,2 SFP. Este número NÃO
@@ -2349,6 +2469,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/modces.html` registra hoje 39 PE + 31 AL = 396,4 SFP. Este número NÃO
@@ -2526,6 +2656,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/modava.html` registra hoje 17 PE + 16 AL = 190,2 SFP. Este número NÃO
@@ -2703,6 +2843,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/modres.html` registra hoje 27 PE + 31 AL = 341,2 SFP. Este número NÃO
@@ -2880,6 +3030,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/modtrn.html` registra hoje 35 PE + 32 AL = 385,0 SFP. Este número NÃO
@@ -3057,6 +3217,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/modasm.html` registra hoje 30 PE + 38 AL = 404,0 SFP. Este número NÃO
@@ -3236,6 +3406,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/modauto.html` registra hoje 44 PE + 38 AL = 468,4 SFP. Este número NÃO
@@ -3414,6 +3594,16 @@ capacidade de negócio contada mais de uma vez por aparecer em mais de um menu o
     demais módulos desta lista.
 6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
     em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
 
 # 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
 `docs1/pontos-de-funcao/modcon.html` registra hoje 3 PE + 28 AL = 209,8 SFP. Este número NÃO
