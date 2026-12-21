@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Migração Web Empréstimo (.NET) × Empréstimo (DELPHI) — Blueprint AS-IS</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+<header>
+  <div class="badge">Blueprint AS-IS — Análise de migração — PFC-115</div>
+  <h1>🔀 Migração Web Empréstimo (.NET) × Empréstimo (DELPHI)</h1>
+  <p>Raio X, com rastreabilidade, do que do módulo DELPHI <code>EMPRÉSTIMO</code> já foi migrado para o módulo .NET <code>Web Empréstimo</code> e do que ainda falta migrar — em funcionalidades, linhas de código e Pontos de Função (SFP). Esta página não recontou nada: consolida e cruza números já publicados nas páginas abaixo, com evidência restrita à mesma pasta segregada <code>Módulos Contab-Emprestimo/</code> (<code>EMPRESTIMO</code>, <code>EMPRESTIMOBPL</code>, <code>FUNCEF.WebEmprestimo</code> e suas dependências).</p>
+</header>
+<nav>
+  <a href="index.html">🔁 Recontagem Emprestimo/Contab (entrada)</a>
+  <a href="recontagem-emprestimo-contab.html">📊 Consolidado CONTAB + EMPRÉSTIMO + Web Empréstimo</a>
+  <a href="../pontos-de-funcao/recontagem-emprestimo.html">💰 EMPRÉSTIMO (PFC-89/110)</a>
+  <a href="recontagem-webemprestimo.html">🌐 Web Empréstimo (PFC-97/105/111)</a>
+  <a href="quantidade-linhas-emprestimo.html">🧮 Linhas — Emprestimo</a>
+  <a href="quantidade-linhas-webemprestimo.html">🧮 Linhas — Web Emprestimo</a>
+  <a href="../pontos-de-funcao/metodologia.html">📜 Metodologia da contagem</a>
+  <a href="../pontos-de-funcao/index.html">📐 Function Points</a>
+  <a href="../index.html">⬅ Voltar ao Blueprint</a>
+</nav>
+
+<main>
+
+<section id="s1-metodologia"><div class="section-title">1. Como esta análise foi montada</div>
+<div class="note-info"><p><strong>Fontes, nenhuma recontagem nova.</strong> Esta página cruza quatro fontes já publicadas e comprovadas em <code>docs1</code>: o inventário oficial de 215 PE + 42 AL do <a href="../pontos-de-funcao/recontagem-emprestimo.html">EMPRÉSTIMO DELPHI</a> (PFC-89/104/110), o inventário de 54 PE + 38 AL do <a href="recontagem-webemprestimo.html">Web Empréstimo</a> (PFC-97/105/111) com o mapa de 27 PE equivalentes já publicado na sua <a href="recontagem-webemprestimo.html#s7-fronteiras">seção 7</a>, e as contagens de linhas de <a href="quantidade-linhas-emprestimo.html">EMPRÉSTIMO</a> e <a href="quantidade-linhas-webemprestimo.html">Web Empréstimo</a>. O cruzamento funcional PE a PE (seções 3 e 4) é o único trabalho novo: cada um dos 27 PE do mapa de equivalência foi conferido contra o inventário completo de 215 PE do EMPRÉSTIMO DELPHI para identificar o(s) processo(s) de origem; os PE do EMPRÉSTIMO sem equivalente foram agrupados por categoria.</p></div>
+<p class="desc"><strong>Escopo de leitura.</strong> Mesma restrição das páginas de origem: nenhum arquivo fora de <code>Módulos Contab-Emprestimo/</code> e de <code>docs1</code> foi lido para esta página. <strong>Número principal.</strong> Em todos os totais desta página, "PE"/"AL"/"SFP" se referem ao número <strong>comprovado</strong> de cada inventário de origem, salvo quando explicitamente marcado como inferido/potencial, no mesmo critério já usado nas demais páginas desta área.</p>
+</section>
+
+<section id="s2-situacao-atual"><div class="section-title">2. Situação atual do módulo Web Empréstimo</div>
+<p><strong>Propósito.</strong> Canal web (<code>FUNCEF.WebEmprestimo</code>) que dá às operações de empréstimo a participantes um ponto de entrada em .NET, paralelo ao módulo DELPHI: contratação, quitação, amortização, tratamento de parcelas, suspensão de cobrança, alterações contratuais, assinatura de contrato e simulação, além de um conector (<code>ConectorWeb.asmx</code>) para consumidores externos.</p>
+<p><strong>Fronteira.</strong> As páginas ASP.NET Web Forms de <code>FUNCEF.WebEmprestimo.Web</code> usadas por operadores, o serviço <code>ConectorWeb.asmx</code> oferecido a consumidores externos, e as camadas internas que os atendem (quatro serviços WCF, regras de negócio, acesso a dados Oracle, relatórios RDLC e geração de documentos). 14 projetos ativos dentro da pasta, todos em .NET Framework 4.8 (um projeto antigo em 4.6 ficou fora da solução).</p>
+<p><strong>Camadas/arquitetura.</strong> Apresentação (ASP.NET Web Forms + um serviço ASMX), serviços (quatro serviços WCF internos + <code>ConectorWeb</code> externo), negócio (gerenciadores e regras), acesso a dados (Oracle, classes <code>Acesso*.cs</code> + pacotes PL/SQL), relatórios (RDLC) e geração de documento (Aspose.Words/DocX para o contrato).</p>
+<p><strong>Integrações externas</strong> (14 analisadas na <a href="recontagem-webemprestimo.html#s6-integracoes">seção 6 do Web Empréstimo</a>; 8 contadas, 6 não contadas por falta de recursos/dados): GlobalWeb (login/permissões), GEDOC/Proton (assinatura digital), DataIntegration/ETL, CRM, banco Oracle compartilhado (esquema CM), consumidores dos serviços WCF e do conector, projetos de infraestrutura FUNCEF.GlobalWeb/Planus, Serasa, API geradora de contratos, financeiro (boleto), pacotes PL/SQL do EMPRÉSTIMO e a intranet (2ª via de contrato).</p>
+<p><strong>Sobreposição com o EMPRÉSTIMO DELPHI.</strong> O Web Empréstimo grava dados cujo dono é o EMPRÉSTIMO (contrato, movimentos, inscrição) e só os conta como <strong>referenciados</strong> — 18 AL (126 SFP) de sobreposição. Só 2 AL são mantidos pelo próprio Web Empréstimo (modelos de contrato de mútuo e campanha de renegociação), nenhum deles existente no inventário do EMPRÉSTIMO.</p>
+</section>
+
+<section id="s3-migradas"><div class="section-title">3. Funcionalidades já migradas (rastreamento no DELPHI)</div>
+<p class="desc">As 27 funcionalidades do Web Empréstimo com função de negócio equivalente a um processo do EMPRÉSTIMO DELPHI, já identificadas na <a href="recontagem-webemprestimo.html#s7-fronteiras">seção 7 de recontagem-webemprestimo.html</a> (124,2 SFP), aqui detalhadas processo a processo contra o inventário completo do <a href="../pontos-de-funcao/recontagem-emprestimo.html">EMPRÉSTIMO</a>. Não é dupla contagem: são duas implementações independentes da mesma função, em aplicações e tecnologias diferentes.</p>
+<div class="table-wrap"><table><thead><tr><th>ID Web Empréstimo</th><th>Funcionalidade (.NET)</th><th>Rastreamento no DELPHI</th><th>Observação</th></tr></thead><tbody>
+<tr><td colspan="4"><strong>Ciclo normal</strong></td></tr>
+<tr><td><code>PE-001</code></td><td>Contratar empréstimo (inscrição / concessão / renovação)</td><td><code>E89-PE-028</code> Registrar inscrição de empréstimo<br><code>E89-PE-029</code> Conceder / renovar empréstimo (efetivar contrato)</td><td>1 PE do canal web cobre 2 PE distintos do DELPHI; ver também <code>E89-PE-034</code> Liberar concessão, sem equivalente próprio no canal web.</td></tr>
+<tr><td><code>PE-002</code></td><td>Emitir contrato de empréstimo</td><td><code>E89-PE-031</code> Imprimir inscrição / contrato</td><td>—</td></tr>
+<tr><td><code>PE-003</code></td><td>Incluir avalista</td><td><code>E89-PE-002</code> Incluir avalista</td><td>—</td></tr>
+<tr><td><code>PE-003.2</code></td><td>Alterar avalista</td><td><code>E89-PE-002.2</code> Alterar avalista</td><td>—</td></tr>
+<tr><td><code>PE-003.3</code></td><td>Excluir avalista</td><td><code>E89-PE-002.3</code> Excluir avalista</td><td>—</td></tr>
+<tr><td><code>PE-003.4</code></td><td>Consultar/listar avalista</td><td><code>E89-PE-002.4</code> Consultar avalista</td><td>—</td></tr>
+<tr><td><code>PE-006</code></td><td>Cancelar concessão</td><td><code>E89-PE-033</code> Cancelar concessão</td><td>DELPHI também tem <code>E89-PE-032</code> Cancelar inscrições e <code>E89-PE-057</code> Cancelar alteração de concessão, sem equivalente próprio no canal web.</td></tr>
+<tr><td colspan="4"><strong>Transações</strong></td></tr>
+<tr><td><code>PE-008</code></td><td>Amortizar / refinanciar contrato</td><td><code>E89-PE-054</code> Amortizar / refinanciar contrato</td><td>—</td></tr>
+<tr><td><code>PE-009</code></td><td>Quitar contrato (antecipada / por falecimento)</td><td><code>E89-PE-051</code> Quitar contrato (antecipada / por falecimento)</td><td>—</td></tr>
+<tr><td colspan="4"><strong>Tratamento individual de parcelas</strong></td></tr>
+<tr><td><code>PE-011</code></td><td>Abonar parcelas</td><td rowspan="7"><code>E89-PE-065</code> Tratar parcelas individualmente</td><td rowspan="7">O DELPHI trata as sete ações como um único PE; o canal web as conta separadamente (botão, permissão e efeito próprios). Pergunta em aberto na <a href="recontagem-webemprestimo.html#s8-pendencias">seção 8 do Web Empréstimo</a>: se a regra for 1 PE só, o total do canal web cai 6 PE (27,6 SFP) — não resolvida aqui, ver <a href="#s7-pendencias">seção 7</a>.</td></tr>
+<tr><td><code>PE-012</code></td><td>Desviar parcelas para cobrança no financeiro</td></tr>
+<tr><td><code>PE-013</code></td><td>Suspender parcelas</td></tr>
+<tr><td><code>PE-014</code></td><td>Liberar suspensão de parcelas</td></tr>
+<tr><td><code>PE-015</code></td><td>Alterar vencimento de parcelas</td></tr>
+<tr><td><code>PE-016</code></td><td>Baixar parcelas manualmente</td></tr>
+<tr><td><code>PE-017</code></td><td>Desfazer baixa manual</td></tr>
+<tr><td colspan="4"><strong>Tratamentos</strong></td></tr>
+<tr><td><code>PE-018</code></td><td>Incluir suspensão de cobrança por contrato</td><td><code>E89-PE-075</code> Lançar suspensão de cobrança por contrato</td><td>—</td></tr>
+<tr><td><code>PE-018.2</code></td><td>Alterar/encerrar suspensão de cobrança por contrato</td><td><code>E89-PE-076</code> Liberar suspensão</td><td>—</td></tr>
+<tr><td><code>PE-018.3</code></td><td>Consultar/listar suspensão de cobrança por contrato</td><td class="desc">sem PE de consulta distinto no DELPHI</td><td>Função embutida em <code>E89-PE-075</code>/<code>E89-PE-076</code>, que não foram desmembrados por operação (critério PFC-104).</td></tr>
+<tr><td><code>PE-018.4</code></td><td>Exibir histórico de suspensão de cobrança do contrato</td><td class="desc">sem PE de consulta distinto no DELPHI</td><td>Idem — mesma observação de <code>PE-018.3</code>.</td></tr>
+<tr><td><code>PE-019</code></td><td>Alterar conta bancária e forma de cobrança do contrato</td><td><code>E89-PE-071</code> Alterar dados contratuais</td><td>—</td></tr>
+<tr><td><code>PE-019.2</code></td><td>Consultar alterações contratuais</td><td class="desc">sem PE de consulta distinto no DELPHI</td><td>Função embutida em <code>E89-PE-071</code>, não desmembrado por operação.</td></tr>
+<tr><td><code>PE-020</code></td><td>Incluir assinatura de contrato padrão</td><td rowspan="4"><code>E89-PE-073</code> Registrar assinatura de contrato padrão</td><td rowspan="4">O DELPHI não desmembrou este PE por operação; as quatro operações do canal web (incluir/alterar/excluir/consultar) mapeiam para o mesmo PE único do DELPHI.</td></tr>
+<tr><td><code>PE-020.2</code></td><td>Alterar assinatura de contrato padrão</td></tr>
+<tr><td><code>PE-020.3</code></td><td>Excluir assinatura de contrato padrão</td></tr>
+<tr><td><code>PE-020.4</code></td><td>Consultar/listar assinatura de contrato padrão</td></tr>
+<tr><td colspan="4"><strong>ConectorWeb (consumidor externo)</strong></td></tr>
+<tr><td><code>PE-036</code></td><td>Simular empréstimo pelo conector</td><td><code>E89-PE-030</code> Simular empréstimo</td><td>—</td></tr>
+</tbody></table></div>
+<p class="desc"><strong>Resumo do cruzamento.</strong> 27 PE comprovados do Web Empréstimo (124,2 SFP) mapeiam para 16 PE distintos comprovados do EMPRÉSTIMO DELPHI (<code>E89-PE-002</code>/<code>002.2</code>/<code>002.3</code>/<code>002.4</code>, <code>028</code>, <code>029</code>, <code>030</code>, <code>031</code>, <code>033</code>, <code>051</code>, <code>054</code>, <code>065</code>, <code>071</code>, <code>073</code>, <code>075</code>, <code>076</code>) — a razão não é 1:1 porque, em alguns casos, um PE de um lado cobre mais de um PE ou mais de uma operação do outro lado (ex.: <code>PE-001</code> → 2 PE DELPHI; os 7 PE de tratamento individual → 1 PE DELPHI; os 4 PE de assinatura → 1 PE DELPHI).</p>
+</section>
+
+<section id="s4-pendentes"><div class="section-title">4. Funcionalidades do EMPRÉSTIMO DELPHI ainda sem equivalente no Web Empréstimo</div>
+<p class="desc">Dos 215 PE comprovados do inventário oficial do <a href="../pontos-de-funcao/recontagem-emprestimo.html">EMPRÉSTIMO DELPHI</a>, os 16 listados na seção 3 têm equivalente comprovado no Web Empréstimo. Os <strong>199 restantes</strong> (92,6% do inventário) ainda não têm função equivalente identificada no canal .NET, agrupados abaixo pela mesma categoria do inventário de origem. Nomes e IDs são os da página oficial; abra-a para descrição, evidência e classificação completas de cada um.</p>
+<div class="stats">
+<div class="stat"><div class="n">199</div><div class="l">PE do EMPRÉSTIMO DELPHI ainda sem equivalente</div></div>
+<div class="stat"><div class="n">16</div><div class="l">PE do EMPRÉSTIMO DELPHI já com equivalente</div></div>
+<div class="stat"><div class="n">215</div><div class="l">Total comprovado do inventário DELPHI</div></div>
+</div>
+
+<details open><summary><strong>Cadastros e parâmetros</strong> — 70 de 74 PE comprovados ainda sem equivalente</summary>
+<ul class="uc-list">
+<li><code>E89-PE-001</code>/<code>001.2</code>/<code>001.3</code>/<code>001.4</code> — Incluir/Alterar/Excluir/Consultar parâmetros do empréstimo</li>
+<li><code>E89-PE-003</code>/<code>003.2</code>/<code>003.3</code>/<code>003.4</code> — Incluir/Alterar/Excluir/Consultar seguradora</li>
+<li><code>E89-PE-004</code>/<code>004.2</code>/<code>004.3</code>/<code>004.4</code> — Incluir/Alterar/Excluir/Consultar tipo de empréstimo</li>
+<li><code>E89-PE-005</code>/<code>005.2</code>/<code>005.3</code>/<code>005.4</code> — Incluir/Alterar/Excluir/Consultar tipo de contrato de empréstimo</li>
+<li><code>E89-PE-006</code>/<code>006.2</code>/<code>006.3</code> — Incluir/Alterar/Excluir tipo de contrato quitável por tipo de contrato</li>
+<li><code>E89-PE-007</code>/<code>007.2</code>/<code>007.3</code>/<code>007.4</code> — Incluir/Alterar/Excluir/Consultar contrato padrão</li>
+<li><code>E89-PE-008</code>/<code>008.2</code>/<code>008.3</code>/<code>008.4</code> — Incluir/Alterar/Excluir/Consultar item de empréstimo</li>
+<li><code>E89-PE-009</code>/<code>009.2</code> — Incluir/Excluir item por tipo de contrato</li>
+<li><code>E89-PE-010</code>/<code>010.2</code>/<code>010.3</code>/<code>010.4</code> — Incluir/Alterar/Excluir/Consultar item por processo</li>
+<li><code>E89-PE-011</code> — Manter datas por patrocinadora</li>
+<li><code>E89-PE-012</code>/<code>012.2</code>/<code>012.3</code>/<code>012.4</code> — Incluir/Alterar/Excluir/Consultar tipo de suspensão</li>
+<li><code>E89-PE-013</code>/<code>013.2</code> — Incluir/Excluir tipo de suspensão por tipo de contrato</li>
+<li><code>E89-PE-014</code>/<code>014.2</code>/<code>014.3</code>/<code>014.4</code> — Incluir/Alterar/Excluir/Consultar parâmetro de integração por item</li>
+<li><code>E89-PE-015</code>/<code>015.2</code>/<code>015.3</code>/<code>015.4</code> — Incluir/Alterar/Excluir/Consultar banco x conta-caixa x forma de pagamento</li>
+<li><code>E89-PE-016</code>/<code>016.2</code>/<code>016.3</code>/<code>016.4</code> — Incluir/Alterar/Excluir/Consultar plano previdenciário x entidade contábil</li>
+<li><code>E89-PE-017</code>/<code>017.2</code> — Incluir/Excluir banco x conta-caixa x forma de recebimento</li>
+<li><code>E89-PE-018</code>/<code>018.2</code>/<code>018.3</code>/<code>018.4</code> — Incluir/Alterar/Excluir/Consultar tipo de evento de cobrança</li>
+<li><code>E89-PE-019</code>/<code>019.2</code>/<code>019.3</code>/<code>019.4</code> — Incluir/Alterar/Excluir/Consultar suspensão de concessões por plano previdenciário</li>
+<li><code>E89-PE-020</code>/<code>020.2</code>/<code>020.3</code>/<code>020.4</code> — Incluir/Alterar/Excluir/Consultar motivo de bloqueio de concessão</li>
+<li><code>E89-PE-021</code>/<code>021.2</code>/<code>021.3</code>/<code>021.4</code> — Incluir/Alterar/Excluir/Consultar modelo de carta de cobrança</li>
+</ul>
+</details>
+
+<details open><summary><strong>Ciclo normal</strong> — 17 de 22 PE comprovados ainda sem equivalente</summary>
+<ul class="uc-list">
+<li><code>E89-PE-032</code> — Cancelar inscrições</li>
+<li><code>E89-PE-034</code> — Liberar concessão</li>
+<li><code>E89-PE-035</code> — Atualizar saldo devedor diariamente</li>
+<li><code>E89-PE-036</code> — Gerar parcelas mensais</li>
+<li><code>E89-PE-037</code> — Desfazer geração de parcelas</li>
+<li><code>E89-PE-038</code> — Enviar itens para cobrança</li>
+<li><code>E89-PE-039</code> — Desfazer envio</li>
+<li><code>E89-PE-040</code> — Ajustar forma de envio</li>
+<li><code>E89-PE-041</code> — Enviar concessões em lote</li>
+<li><code>E89-PE-042</code> — Desfazer envio de concessões em lote</li>
+<li><code>E89-PE-043</code> — Gerar remessa eletrônica</li>
+<li><code>E89-PE-044</code> — Estornar concessão individualmente</li>
+<li><code>E89-PE-045</code> — Enviar devoluções em lote ao financeiro</li>
+<li><code>E89-PE-046</code> — Processar recebimento automático</li>
+<li><code>E89-PE-047</code> — Desfazer recebimento</li>
+<li><code>E89-PE-048</code> — Processar provisão para perdas</li>
+<li><code>E89-PE-049</code> — Consultar / desbloquear quitação de financiamento habitacional</li>
+</ul>
+</details>
+
+<details open><summary><strong>Transações</strong> — 7 de 9 PE comprovados ainda sem equivalente</summary>
+<ul class="uc-list">
+<li><code>E89-PE-052</code> — Quitar contratos em lote</li>
+<li><code>E89-PE-053</code> — Cancelar quitação</li>
+<li><code>E89-PE-055</code> — Cancelar amortização</li>
+<li><code>E89-PE-056</code> — Alterar valor de concessão</li>
+<li><code>E89-PE-057</code> — Cancelar alteração de concessão</li>
+<li><code>E89-PE-058</code> — Registrar pagamento de empréstimo com resgate</li>
+<li><code>E89-PE-059</code> — Registrar recebimento de empréstimo com resgate</li>
+</ul>
+<p class="desc">Fora deste total: <code>E89-PE-060</code> e <code>E89-PE-061</code> (resgate/cancelamento de reserva, atalho) são INFERIDO no inventário oficial.</p>
+</details>
+
+<details open><summary><strong>Tratamentos</strong> — 28 de 33 PE comprovados ainda sem equivalente</summary>
+<ul class="uc-list">
+<li><code>E89-PE-064</code> — Tratar parcelas em atraso</li>
+<li><code>E89-PE-066</code> — Tratar divergências</li>
+<li><code>E89-PE-067</code> — Tratar itens não recebidos</li>
+<li><code>E89-PE-068</code> — Tratar valores não programados</li>
+<li><code>E89-PE-069</code> — Lançar cobranças e devoluções manualmente</li>
+<li><code>E89-PE-072</code>/<code>072.2</code>/<code>072.3</code>/<code>072.4</code> — Incluir/Alterar/Excluir/Consultar mensagem informativa do contrato</li>
+<li><code>E89-PE-074</code> — Bloquear concessão por participante</li>
+<li><code>E89-PE-077</code>/<code>077.2</code>/<code>077.3</code>/<code>077.4</code> — Incluir/Alterar/Excluir/Consultar valor máximo de prestação por participante</li>
+<li><code>E89-PE-078</code> — Calcular seguro complementar</li>
+<li><code>E89-PE-079</code> — Calcular repasse de seguro (quitação por falecimento)</li>
+<li><code>E89-PE-080</code> — Controlar depósito de repasse de seguro</li>
+<li><code>E89-PE-081</code> — Enviar repasse de seguro em lote</li>
+<li><code>E89-PE-082</code> — Desfazer envio de repasse de seguro</li>
+<li><code>E89-PE-083</code> — Lançar eventos de cobrança no contrato</li>
+<li><code>E89-PE-084</code> — Tratar excesso de débito</li>
+<li><code>E89-PE-085</code> — Processar eventos de cobrança</li>
+<li><code>E89-PE-086</code> — Adicionar informações aos eventos de cobrança</li>
+<li><code>E89-PE-087</code>/<code>087.2</code>/<code>087.3</code>/<code>087.4</code> — Incluir/Alterar/Excluir/Consultar restrição de cobrança</li>
+<li><code>E89-PE-088</code> — Transferir perfil de investimento</li>
+</ul>
+</details>
+
+<details open><summary><strong>Contabilização</strong> — 14 de 14 PE comprovados ainda sem equivalente</summary>
+<p class="desc">Nenhum PE de contabilização do EMPRÉSTIMO tem equivalente no Web Empréstimo: o canal web não contabiliza, só grava operações que o EMPRÉSTIMO DELPHI contabiliza por lote.</p>
+<ul class="uc-list">
+<li><code>E89-PE-089</code>/<code>090</code> — Contabilizar / desfazer contabilização de concessões por lote</li>
+<li><code>E89-PE-091</code>/<code>092</code> — Contabilizar / desfazer contabilização de prestações por lote</li>
+<li><code>E89-PE-093</code>/<code>094</code> — Contabilizar / desfazer contabilização de amortizações por lote</li>
+<li><code>E89-PE-095</code>/<code>096</code> — Contabilizar / desfazer contabilização de quitações por lote</li>
+<li><code>E89-PE-097</code>/<code>098</code> — Contabilizar / desfazer contabilização de encargos por lote</li>
+<li><code>E89-PE-099</code>/<code>100</code> — Contabilizar / desfazer contabilização de atualização diária por lote</li>
+<li><code>E89-PE-101</code>/<code>102</code> — Contabilizar / desfazer contabilização de ajustes por lote</li>
+</ul>
+</details>
+
+<details open><summary><strong>Utilitários e integrações</strong> — 8 de 8 PE comprovados ainda sem equivalente</summary>
+<ul class="uc-list">
+<li><code>E89-PE-108</code> — Lançar prestações atualizadas</li>
+<li><code>E89-PE-109</code> — Calcular e enviar rubrica de valor máximo permitido</li>
+<li><code>E89-PE-110</code> — Calcular e enviar rubrica de valor devido</li>
+<li><code>E89-PE-111</code> — Manter arquivo Contratoad</li>
+<li><code>E89-PE-112</code> — Importar IR de financiamento habitacional</li>
+<li><code>E89-PE-113</code> — Alterar data de vencimento em lote</li>
+<li><code>E89-PE-114</code> — Importar arquivo SICOV e gerar relatório</li>
+<li><code>E89-PE-115</code> — Importar informe de IR de empréstimos</li>
+</ul>
+<p class="desc">Fora deste total: <code>E89-PE-103</code> a <code>107</code> e <code>E89-PE-116</code> são INFERIDO no inventário oficial.</p>
+</details>
+
+<details open><summary><strong>Consultas</strong> — 2 de 2 PE comprovados ainda sem equivalente</summary>
+<ul class="uc-list">
+<li><code>E89-PE-118</code> — Consultar contratos e parcelas</li>
+<li><code>E89-PE-120</code> — Consultar valores a receber (folha)</li>
+</ul>
+<p class="desc">Fora deste total: <code>E89-PE-119</code>/<code>119.2</code>/<code>119.3</code>, <code>E89-PE-121</code> e <code>E89-PE-122</code> são INFERIDO no inventário oficial.</p>
+</details>
+
+<details><summary><strong>Relatórios</strong> — 53 de 53 PE comprovados ainda sem equivalente (o Web Empréstimo não tem relatórios equivalentes aos do DELPHI)</summary>
+<ul class="uc-list">
+<li><code>E89-PE-125</code> — Itens em aberto — analítico</li>
+<li><code>E89-PE-126</code> — Itens gerados — analítico</li>
+<li><code>E89-PE-127</code> — Parcelas geradas por mês</li>
+<li><code>E89-PE-129</code> — Parcelas geradas no mês — sintético</li>
+<li><code>E89-PE-130</code> — Parametrização financeira</li>
+<li><code>E89-PE-131</code> — Conferência de valores enviados/recebidos por contrato</li>
+<li><code>E89-PE-132</code> — Contratos com itens não enviados</li>
+<li><code>E89-PE-133</code> — Contratos com parcelas não geradas</li>
+<li><code>E89-PE-134</code> — Conferência do valor das parcelas geradas</li>
+<li><code>E89-PE-135</code> — Inscrições não efetivadas</li>
+<li><code>E89-PE-136</code> — Quitações não efetivadas</li>
+<li><code>E89-PE-137</code> — Análise contábil</li>
+<li><code>E89-PE-138</code> — Conciliação contábil — sintético por conta</li>
+<li><code>E89-PE-140</code> — Conciliação contábil — analítico por conta</li>
+<li><code>E89-PE-144</code> — Conferência de planilhas</li>
+<li><code>E89-PE-145</code> — Conta corrente</li>
+<li><code>E89-PE-146</code> — Extrato de movimentações por contrato</li>
+<li><code>E89-PE-147</code> — Itens com divergência</li>
+<li><code>E89-PE-148</code> — Divergências entre histórico e TMPDESC</li>
+<li><code>E89-PE-149</code> — Rubricas enviadas/recebidas por patrocinadora</li>
+<li><code>E89-PE-150</code> — Valores a receber — folha(s)</li>
+<li><code>E89-PE-151</code> — Valores enviados/recebidos (folha) — analítico</li>
+<li><code>E89-PE-152</code> — Valores enviados/recebidos (folha) — sintético por item</li>
+<li><code>E89-PE-154</code> — Valores enviados/recebidos (financeiro) — analítico</li>
+<li><code>E89-PE-155</code> — Valores enviados/recebidos (financeiro) — sintético por item</li>
+<li><code>E89-PE-157</code> — Conciliação de recebimentos — financeiro — por documento</li>
+<li><code>E89-PE-159</code> — Empréstimos concedidos por plano/patrocinadora</li>
+<li><code>E89-PE-160</code> — Empréstimos concedidos — sintético</li>
+<li><code>E89-PE-161</code> — Resumo da carteira — visão caixa</li>
+<li><code>E89-PE-163</code> — Resumo da carteira — visão saldo</li>
+<li><code>E89-PE-165</code> — Resumo de contratos — visão caixa</li>
+<li><code>E89-PE-166</code> — Resumo de contratos — visão saldo</li>
+<li><code>E89-PE-167</code> — Contratos quitados por falecimento</li>
+<li><code>E89-PE-168</code> — Repasse de seguro</li>
+<li><code>E89-PE-169</code> — Mutuários falecidos com contratos não quitados</li>
+<li><code>E89-PE-170</code> — Valor atualizado por contrato</li>
+<li><code>E89-PE-171</code> — Provisões para créditos de recebimento duvidoso</li>
+<li><code>E89-PE-172</code> — Valores devidos</li>
+<li><code>E89-PE-176</code> — Valores devidos por mutuário — analítico</li>
+<li><code>E89-PE-177</code> — Itens gerados por dia — sintético</li>
+<li><code>E89-PE-179</code> — Itens gerados por evento — sintético</li>
+<li><code>E89-PE-182</code> — Retenção de IOF</li>
+<li><code>E89-PE-184</code> — Valores a creditar</li>
+<li><code>E89-PE-186</code> — Contratos em duplicidade</li>
+<li><code>E89-PE-187</code> — Quitações com saldo devedor ou valores em aberto</li>
+<li><code>E89-PE-188</code> — Emitir cartas de cobrança</li>
+<li><code>E89-PE-189</code> — Provisão para perdas (analítico/sintético)</li>
+<li><code>E89-PE-191</code> — Mapa de movimentação</li>
+<li><code>E89-PE-192</code> — Evolução de contrato</li>
+<li><code>E89-PE-193</code> — Análise de prestação após quitação</li>
+<li><code>E89-PE-194</code> — Saldo residual</li>
+<li><code>E89-PE-195</code> — Inadimplência</li>
+<li><code>E89-PE-196</code> — Emitir 2ª via de contracheque</li>
+</ul>
+<p class="desc">Fora deste total: 19 PE desta categoria (ex.: <code>E89-PE-128</code>, <code>139</code>, <code>141</code>–<code>143</code>, <code>153</code>, <code>156</code>, <code>158</code>, <code>162</code>, <code>164</code>, <code>173</code>–<code>175</code>, <code>178</code>, <code>180</code>, <code>181</code>, <code>183</code>, <code>185</code>, <code>190</code>) são INFERIDO no inventário oficial.</p>
+</details>
+</section>
+
+<section id="s5-linhas"><div class="section-title">5. Estatísticas de linhas de código</div>
+<div class="table-wrap"><table><thead><tr><th>Figura</th><th>Web Empréstimo (.NET)</th><th>EMPRÉSTIMO DELPHI</th></tr></thead><tbody>
+<tr><td>Módulo</td><td><code>FUNCEF.WebEmprestimo</code></td><td><code>EMPRESTIMO</code> + <code>EMPRESTIMOBPL</code> + dependências comprovadas</td></tr>
+<tr><td>Linhas totais</td><td><strong>206.102</strong></td><td><strong>1.122.418</strong></td></tr>
+<tr><td>Linhas de código</td><td><strong>135.358</strong></td><td><strong>933.428</strong></td></tr>
+<tr><td>Linhas em branco</td><td>29.157</td><td>99.457</td></tr>
+<tr><td>Linhas de comentário</td><td>41.587</td><td>89.533</td></tr>
+<tr><td>Arquivos contados</td><td>791</td><td>1.321</td></tr>
+<tr><td>Tecnologias</td><td>.NET Framework 4.8, ASP.NET Web Forms (<code>.aspx</code>/<code>.master</code>/<code>.ascx</code>), 4 serviços WCF (<code>.svc</code>) + 1 serviço ASMX, acesso a dados Oracle via ODP.NET, SQL/PL-SQL Oracle, relatórios RDLC</td><td>Delphi 5 / VCL (<code>.pas</code>/<code>.dfm</code>/<code>.dpr</code>/<code>.dpk</code>)</td></tr>
+</tbody></table></div>
+<p class="desc"><strong>Leitura.</strong> O código do Web Empréstimo (135.358 linhas de código) equivale a <strong>≈12,7%</strong> da soma dos dois módulos (135.358 ÷ 1.068.786). Esta proporção é de <em>tamanho</em> dos dois códigos-fonte, cada um contado de forma independente (<a href="quantidade-linhas-emprestimo.html">PFC-93</a> e <a href="quantidade-linhas-webemprestimo.html">PFC-98</a>); nenhuma linha do DELPHI foi rastreada linha a linha até uma linha do .NET, então a proporção não prova que "12,7% do código DELPHI foi reescrito" — é a referência de escala disponível com a evidência existente. A fonte de cada figura é a página de contagem de linhas correspondente, linkada acima.</p>
+</section>
+
+<section id="s6-saldo-sfp"><div class="section-title">6. Saldo de Pontos de Função ainda não migrado</div>
+<div class="stats">
+<div class="stat"><div class="n">1.283,0</div><div class="l">SFP totais do EMPRÉSTIMO DELPHI (oficial, não excludente)</div></div>
+<div class="stat"><div class="n">124,2</div><div class="l">SFP já com equivalente comprovado no Web Empréstimo</div></div>
+<div class="stat"><div class="n">1.158,8</div><div class="l">Saldo de SFP do EMPRÉSTIMO DELPHI ainda não migrado</div></div>
+</div>
+<div class="table-wrap"><table><thead><tr><th>Passo</th><th>Valor</th><th>Fonte</th></tr></thead><tbody>
+<tr><td>(a) Total oficial do EMPRÉSTIMO DELPHI, não excludente</td><td>215 PE + 42 AL = <strong>1.283,0 SFP</strong></td><td><a href="../pontos-de-funcao/recontagem-emprestimo.html">recontagem-emprestimo.html</a></td></tr>
+<tr><td>(b) Funcionalidades já com equivalente comprovado no Web Empréstimo</td><td>27 PE = 27 × 4,6 = <strong>124,2 SFP</strong></td><td><a href="recontagem-webemprestimo.html#s7-fronteiras">recontagem-webemprestimo.html, seção 7</a></td></tr>
+<tr><td>(c) Saldo ainda não migrado = (a) − (b)</td><td>1.283,0 − 124,2 = <strong>1.158,8 SFP</strong></td><td>Cálculo desta página</td></tr>
+</tbody></table></div>
+<p class="desc"><strong>Premissas da fórmula.</strong> (1) O desconto usa o peso do lado Web Empréstimo (27 PE × 4,6 SFP), não o do lado DELPHI, porque a relação entre os dois inventários não é 1 para 1 em todos os casos (seção 3): um PE pode cobrir 1, 2 ou várias operações do outro lado. Por isso 1.158,8 SFP é uma leitura por valor equivalente, não a soma dos "PE do DELPHI ainda sem par" (199 PE comprovados, seção 4) multiplicada por 4,6 — essa segunda conta daria 199 × 4,6 = 915,4 SFP, um número diferente porque mede PE do DELPHI, não SFP equivalente descontado do lado web. As duas leituras são complementares: use a da seção 4 para contagem de funcionalidades, e esta para o valor em SFP pedido na PFC-115. (2) Os 42 AL comprovados do EMPRÉSTIMO não são descontados: a sobreposição de dados já documentada (18 AL do Web Empréstimo referenciando dados do EMPRÉSTIMO, 126 SFP) é contada do lado do Web Empréstimo, não subtrai nada do inventário de AL do EMPRÉSTIMO — nenhum AL do EMPRÉSTIMO foi migrado ou duplicado. (3) O saldo não inclui os itens potenciais (inferidos) de nenhum dos dois lados: 32 PE + 13 AL inferidos do EMPRÉSTIMO e 5 PE + 1 AL inferidos do Web Empréstimo ficam fora de (a) e (b), no mesmo critério "comprovado" já usado nas páginas de origem.</p>
+</section>
+
+<section id="s7-pendencias"><div class="section-title">7. Pendências e limitações herdadas</div>
+<p class="desc">Esta página não resolve nenhuma das pendências abaixo, já registradas nas páginas de origem — só sinaliza o efeito que teriam sobre os números acima, para quem planeja a migração decidir com o especialista de negócio.</p>
+<ul>
+<li><strong>"Tratar parcela individualmente" como 1 PE ou 7 PE (seção 8 do Web Empréstimo):</strong> se o especialista confirmar que deveria ser 1 PE em vez de 7, o total comprovado do Web Empréstimo cai 6 PE (27,6 SFP) e a linha de equivalência da seção 3 desta página (<code>PE-011</code> a <code>PE-017</code> → <code>E89-PE-065</code>) passa a ser 1 PE web para 1 PE DELPHI, sem mudar o saldo da seção 6 (que já descontava os 27 PE/124,2 SFP do lado web, método que não muda com a granularidade interna do PE).</li>
+<li><strong>5 PE e 1 AL do Web Empréstimo ainda INFERIDO</strong> (seção 8 de recontagem-webemprestimo.html): <code>PE-010</code>, <code>PE-027</code>, <code>PE-034</code>, <code>PE-037</code>, <code>PE-038</code> e <code>AL-45</code>. Nenhum deles está nos 27 PE equivalentes da seção 3; se algum for promovido a comprovado e tiver função equivalente no DELPHI, a lista da seção 3 e o saldo da seção 6 precisam ser revisados.</li>
+<li><strong>Itens inferidos do próprio EMPRÉSTIMO DELPHI</strong> (32 PE + 13 AL, ver <a href="../pontos-de-funcao/recontagem-emprestimo.html#s2-pendencias">seção 2 do EMPRÉSTIMO</a>): ficam fora do saldo de 1.158,8 SFP; se algum for confirmado comprovado, o total oficial de 1.283,0 SFP da fonte (a) muda e o saldo precisa ser recalculado.</li>
+<li><strong>Sobreposição de dados não deve ser somada como migração adicional:</strong> os 18 AL do Web Empréstimo que referenciam dados do EMPRÉSTIMO (126 SFP) já estão refletidos nas contagens originais de cada módulo; não representam AL a mais "migrados" além dos 16 PE equivalentes da seção 3.</li>
+</ul>
+</section>
+
+<section><div class="section-title">🔗 Navegação</div>
+<div class="doc-links">
+<a href="index.html">🔁 Recontagem Emprestimo/Contab (entrada)</a>
+<a href="recontagem-emprestimo-contab.html">📊 Consolidado CONTAB + EMPRÉSTIMO + Web Empréstimo</a>
+<a href="../pontos-de-funcao/recontagem-emprestimo.html">💰 Recontagem EMPRÉSTIMO (PFC-89/110)</a>
+<a href="recontagem-webemprestimo.html">🌐 Contagem Web Empréstimo (PFC-97/105/111)</a>
+<a href="quantidade-linhas-emprestimo.html">🧮 Quantidade de linhas — Emprestimo</a>
+<a href="quantidade-linhas-webemprestimo.html">🧮 Quantidade de linhas — Web Emprestimo</a>
+<a href="../pontos-de-funcao/index.html">📐 Function Points / Entrada</a>
+<a href="../pontos-de-funcao/metodologia.html">📜 Metodologia</a>
+<a href="../index.html">⬅ Blueprint AS-IS</a>
+</div>
+</section>
+
+</main>
+
+<footer>
+<p>Blueprint AS-IS — PFC-115 — Migração Web Empréstimo (.NET) × Empréstimo (DELPHI) | Fontes: PFC-89/93/97/98/104/105/110/111 | pt-BR</p>
+</footer>
+</body>
+</html>
