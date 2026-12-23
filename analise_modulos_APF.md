@@ -2958,7 +2958,7 @@ Os 41 módulos recomendados para contagem individual **não possuem documentaç�
 
 ## 14. Resultado da auditoria SFP (PFC-72)
 
-> **Auditoria executada em 2026-11-19 (PFC-72).** Esta seção registra o resultado da auditoria das 44 análises SFP publicadas no portal `docs1/pontos-de-funcao/index.html#modulos`. O relatório completo está em `docs1/pontos-de-funcao/auditoria-sfp.html`.
+> **Auditoria executada em 2026-11-19 (PFC-72).** Esta seção registra o resultado da auditoria das 44 análises SFP publicadas no portal `docs1/pontos-de-funcao/index.html`. O relatório completo está em `docs1/pontos-de-funcao/auditoria-sfp.html`.
 
 ### 14.1 Objetivo e escopo da auditoria
 
