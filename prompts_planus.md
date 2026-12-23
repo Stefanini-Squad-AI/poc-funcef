@@ -49,6 +49,7 @@
 17. [RH / MODASM — Assiduidade/Movimentação](#prompt--rh--modasm-assiduidademovimentação)
 18. [RH / MODAUTO — Gestão de Frota/Automóveis](#prompt--rh--modauto-gestão-de-frotaautomóveis)
 19. [RH / MODCON — Contencioso RH](#prompt--rh--modcon-contencioso-rh)
+20. [RH / MODFOL — Folha de Pagamento](#prompt--rh--modfol-folha-de-pagamento)
 
 Observações de escopo registradas durante a elaboração destes prompts:
 
@@ -61,8 +62,9 @@ Observações de escopo registradas durante a elaboração destes prompts:
   (`CRECEBER`), respectivamente, conforme a terminologia usada nas próprias páginas do
   sistema.
 - **RH:** o prompt 9 ("RH") cobre o módulo básico de RH (`MODBAS`). Os demais submódulos de
-  RH listados em `docs1/pontos-de-funcao/index.html` (exceto Folha de Pagamento RH/MODFOL,
-  já tratado em recontagem própria) têm prompt individual nos itens 11 a 19.
+  RH têm prompt individual nos itens 11 a 19; a Folha de Pagamento RH/`MODFOL` (não
+  confundir com a pasta `FOLHA` de benefícios previdenciários) tem prompt dedicado no
+  item 20, com listagem em `docs1/pontos-de-funcao/planus-delphi.html`.
 
 ---
 
@@ -3624,12 +3626,204 @@ conclusões prontas — confirme cada uma com evidência antes de aplicar)
 
 ---
 
+## Prompt 20 — RH — Folha de Pagamento (MODFOL)
+
+Copie todo o bloco abaixo.
+
+```text
+# TAREFA
+Analise o módulo RH — Folha de Pagamento (MODFOL) (pasta `MODFOL`, a partir da raiz
+deste repositório) e execute a recontagem de pontos de função em SFP — Simple Function
+Points (IFPUG) — reavaliando se operações de CRUD e fluxos de negócio distintos foram
+indevidamente agrupados em um único Processo Elementar na contagem anterior.
+
+# 1. METODOLOGIA E VERSÃO (obrigatório, antes de contar)
+1.1 Fonte oficial do projeto: `docs1/pontos-de-funcao/metodologia.html`. Leia esse arquivo
+    por inteiro antes de iniciar. A fórmula e os pesos em vigor são:
+      Total SFP = (qtd_PE × 4,6) + (qtd_AL × 7)
+    onde PE = Processo Elementar e AL = Arquivo Lógico. O SFP (Simple Function Points,
+    IFPUG) NÃO classifica PE em Entrada/Saída/Consulta (EI/EO/EQ) nem AL em
+    Interno/Externo (ILF/EIF), e NÃO aplica complexidade (DET/FTR/RET) nem fator de
+    ajuste — cada PE vale sempre 4,6 SFP e cada AL vale sempre 7 SFP.
+1.2 Fonte complementar obrigatória: o manual "Simple Function Point (SFP) V2.2" —
+    IFPUG Counting Practices Manual, Release 2.2 — arquivo
+    `Simple Function Point (SFP) V2.2.pdf` na raiz do repositório. Deste manual, aplique
+    em especial:
+      a) Definição de Processo Elementar (EP): "uma agregação lógica de passos de
+         processamento que é significativa do ponto de vista do usuário e cumpre um
+         requisito funcional". A propriedade de completude exige que o EP inclua todos os
+         passos obrigatórios e opcionais indispensáveis para atingir um objetivo unitário do
+         usuário, deixando os dados em estado consistente ao final. Um EP é "autocontido":
+         nenhum passo anterior ou posterior é necessário para iniciar ou completar o
+         requisito funcional associado a ele.
+      b) Regra de unicidade do EP: depois de identificado, cada EP deve ser comparado com
+         os EPs já identificados para garantir que não é uma duplicata segundo os mesmos
+         critérios — mas duas capacidades com objetivo de negócio diferente nunca são a
+         mesma, ainda que usem a mesma tela ou o mesmo formulário.
+      c) Definição de Arquivo Lógico (LF/AL): "um grupo de dados logicamente relacionado,
+         reconhecível pelo usuário, mantido e/ou referenciado dentro da fronteira da
+         aplicação medida". Arquivo aqui não significa arquivo físico ou tabela — é um
+         grupo lógico de dados.
+      d) Regra de unicidade do AL: cada AL aparece uma única vez no diretório organizado
+         da aplicação; dois grupos de dados são o mesmo AL quando se referem ao mesmo
+         objeto de interesse do usuário.
+      e) Exemplo de referência do próprio manual (cadastro de contratados, "Contractor
+         Management"): as operações Enter Contractor, Edit Contractor, Display Contractor,
+         Delete Contractor e List for choice of Contractor são contadas como 5 (cinco) EP
+         separados, cada um valendo 4,6 SFP — mesmo mantendo o mesmo Arquivo Lógico
+         "Contractor". Use este exemplo como referência direta para a regra da seção 3.
+1.3 REGRA DE ATUALIZAÇÃO: se você tiver acesso a uma versão do manual SFP do IFPUG mais
+    recente que a Release 2.2, ou identificar que `docs1/pontos-de-funcao/metodologia.html`
+    foi atualizado com pesos/regras diferentes dos descritos acima, a versão mais recente
+    prevalece — use-a e declare explicitamente no resultado qual versão foi aplicada e por
+    quê.
+1.4 Informe no resultado: qual versão da metodologia foi usada, a fórmula e os pesos
+    efetivamente aplicados, e se houve diferença em relação a 1.1–1.2.
+
+# 2. ESCOPO, FRONTEIRA E FONTE DE LEITURA (regra obrigatória, vale para todo o prompt)
+2.1 Aplicação contada: RH — Folha de Pagamento (MODFOL). Fronteira = pasta `MODFOL` (a partir da raiz deste
+    repositório), com entry point Delphi 5 dentro dela.
+2.2 ÚNICA FONTE DA VERDADE do código para este prompt: a pasta `MODFOL` e, como
+    dependências diretas já confirmadas no código-fonte (arquivo `.dpr`/`.cfg` do módulo):
+      - CM (núcleo/framework Delphi 5 — Forms e RegraMT usados pelo módulo)
+      - SHARED/ModComp (biblioteca compartilhada de componentes de RH)
+      - CMRHOBJ50 (objetos de controle e de dados de RH)
+      - CMGLOBALOBJ50 (objetos globais compartilhados)
+2.3 É PROIBIDO ler, pesquisar ou usar como evidência qualquer outra pasta de código do
+    repositório além das listadas em 2.2 — isso inclui, em especial, as pastas
+    `Módulos Contab-Emprestimo` e `Migração NEXUS`, que estão fora do escopo desta
+    recontagem, e qualquer outro módulo do sistema (ex.: FOLHA, EMPRESTIMO, CONTAB) não
+    listado acima como dependência direta. Não confundir `MODFOL` (folha de pagamento dos
+    empregados / RH) com a pasta `FOLHA` (folha de benefícios previdenciários).
+2.4 ÚNICA EXCEÇÃO à regra 2.3: a pasta `docs1`, usada para (a) ler a metodologia
+    (`docs1/pontos-de-funcao/metodologia.html`), (b) ler a contagem e o inventário já
+    publicados do módulo (`docs1/pontos-de-funcao/modfol.html`), (c) ler a listagem geral
+    (`docs1/pontos-de-funcao/planus-delphi.html`) apenas para conferir a descrição já publicada do
+    módulo (não a altere — ver seção 6), e (d) gravar o resultado da recontagem (seção 6).
+2.5 Se uma informação necessária só existir fora das pastas autorizadas em 2.2 e 2.4, não a
+    busque: registre o item como "não contado por falta de recursos/dados", com
+    justificativa, na seção de pendências do resultado.
+2.6 SFP mede função, não tecnologia: tela, formulário `.dfm`, unit `.pas`, procedure,
+    relatório ou tabela física NÃO são unidades de contagem por si — servem de evidência
+    para localizar PE e AL. Não conte linhas de código, componentes, classes nem eventos
+    Delphi.
+
+# 3. REGRA CENTRAL DESTA RECONTAGEM: granularidade de CRUD e de fluxos de negócio
+Contagens anteriores deste módulo podem ter agrupado em um único Processo Elementar
+operações ou fluxos de negócio que, pela definição do SFP (seção 1), são distintos e
+devem ser contados separadamente. Ao recontar, aplique obrigatoriamente:
+3.1 CRUD separado por operação: quando o módulo oferece Incluir, Editar, Visualizar/
+    Consultar, Excluir e Listar sobre a MESMA entidade de negócio, cada uma dessas
+    operações é, em princípio, um PE distinto — nunca um único PE "manter X". Siga o
+    exemplo do manual SFP V2.2 citado em 1.2(e): Enter/Edit/Display/Delete/List Contractor
+    = 5 PE, 4,6 SFP cada, mesmo mantendo o mesmo AL. Só agrupe duas operações no mesmo PE
+    se uma delas for um passo indispensável e inseparável da outra para atingir o mesmo
+    objetivo unitário do usuário (critério de completude do item 1.2.a) — e documente essa
+    decisão.
+3.2 Fluxos de negócio distintos dentro da "mesma funcionalidade" contam como PEs
+    individuais: duas ações que usam a mesma tela/formulário mas têm gatilho, decisão de
+    negócio ou efeito diferente são processos elementares diferentes, mesmo compartilhando
+    código, tabela ou botão de acesso. Referência concreta já documentada neste repositório:
+    a tela de inscrição do módulo EMPRESTIMO foi originalmente contada como 1 único PE
+    "Inscrever, conceder e renovar empréstimo" (`docs1/pontos-de-funcao/recontagem-emprestimo-pfc86.html`,
+    `E-PE-015`); a análise de migração para o canal web
+    (`docs1/recontagem-emprestimo-contab/migracao-webemprestimo.html`, linha `PE-001`)
+    já reconhece que essa mesma capacidade cobre, na verdade, 2 PE distintos do Delphi:
+    "Registrar inscrição de empréstimo" e "Conceder / renovar empréstimo (efetivar
+    contrato)" — porque conceder e renovar são decisões de negócio diferentes (uma cria um
+    contrato novo, outra prorroga um contrato existente), ainda que a tela seja a mesma.
+    Use este precedente como critério: ao encontrar uma tela ou menu único que combina
+    verbos de negócio diferentes (ex.: "conceder/renovar", "incluir/alterar",
+    "aprovar/reprovar" quando os efeitos são distintos), avalie se cada verbo é um PE
+    separado antes de contar como 1.
+3.3 Não é motivo para separar em mais PEs: variações de layout de tela, abas, popups,
+    mensagens de validação, ou o mesmo PE acessado a partir de mais de um menu — isso
+    continua sendo 1 único PE (regra de unicidade do item 1.2.b).
+3.4 Para cada PE (novo, mantido ou removido por fusão/split), registre na memória de
+    cálculo o motivo da decisão de granularidade — isso é o que torna a recontagem
+    auditável e revisável por outro analista.
+
+# 4. ARQUIVOS LÓGICOS (AL) — critério e fronteira
+4.1 Conte como AL cada grupo de dados logicamente relacionado, reconhecível pelo usuário,
+    mantido (INSERT/UPDATE/DELETE comprovado no código) ou apenas referenciado (lido)
+    dentro da fronteira definida em 2.1 — nunca uma tabela física isolada sem significado
+    de negócio próprio.
+4.2 Dados compartilhados com outros módulos: aplique a regra de propriedade de
+    `docs1/pontos-de-funcao/metodologia.html` (seção "Integrações e dupla contagem") — o
+    módulo "dono" conta o AL como mantido; os demais módulos o referenciam. Não duplique
+    AL já atribuídos a outro módulo "dono" sem evidência nova e justificada.
+4.3 Pontos de atenção específicos deste módulo (achados prévios a confirmar ou ajustar,
+    não a presumir corretos nem incorretos sem nova evidência):
+    PROVDESC e HISTRUBSAL também são contados como mantidos em FOLHA (folha.html) e PROVDESC é gravado por MODBEN — confirme a propriedade e o risco de dupla contagem antes de ajustar totais. Telas de pessoal (MODBAS) e de cargos/evolução/faixas (MODCES) aparecem no menu do MODFOL mas já são contadas nos donos — não as reconte. REGRA/TIPOREGRA têm controladores equivalentes na pasta REGRA — dono funcional pendente (docs1/pontos-de-funcao/metodologia.html).
+
+# 5. NÃO CONTAR
+Mensagens, logs, dados derivados, telas/formulários/botões como artefato técnico,
+relatórios como artefato físico (o processo de gerar o relatório pode ser PE; o arquivo
+gerado não é), APIs internas, units, procedures, métodos, eventos Delphi, componentes,
+linhas de código, bibliotecas de terceiros, código morto ou fora da solução, e a mesma
+capacidade de negócio contada mais de uma vez por aparecer em mais de um menu ou tela.
+
+# 6. RESULTADO — onde e como gravar (regra obrigatória)
+6.1 Grave o resultado da recontagem EXCLUSIVAMENTE em
+    `docs1/pontos-de-funcao/modfol.html`, atualizando as seções já existentes dessa página:
+    "2. Sumário executivo", "3. Inventário de Processos Elementares (PE)",
+    "4. Inventário de Arquivos Lógicos (AL)", "5. Memória de cálculo",
+    "6. Rastreabilidade", "7. Integrações e dupla contagem" e "8. Pendências" — mantendo o
+    mesmo padrão visual e estrutural (tabelas, classes CSS, âncoras) já usado nessa página
+    e nas páginas dos demais módulos de `docs1/pontos-de-funcao/`.
+6.2 Para cada PE novo criado por separação de CRUD ou de fluxo de negócio (seção 3), ou
+    para cada PE removido por fusão, registre na "Memória de cálculo" (ou em nota
+    equivalente) o PE/contagem anterior correspondente e o motivo da mudança — a
+    recontagem deve ser auditável e comparável com a anterior, não apenas um novo número.
+6.3 NÃO altere a descrição textual do item deste módulo na listagem de
+    `docs1/pontos-de-funcao/planus-delphi.html` (o texto resumo, PE/AL/SFP exibidos ali devem ser
+    atualizados para refletir o novo total, mas a frase descritiva do que o módulo faz
+    permanece a mesma).
+6.4 É TERMINANTEMENTE PROIBIDO alterar, sob qualquer forma, o arquivo
+    `docs1/recontagem-emprestimo-contab/index.html` — esse arquivo pertence a uma frente de
+    trabalho paralela (recontagem do Web Empréstimo/Contab) e qualquer edição nele, mesmo
+    incidental, pode gerar conflito de merge com prompts executados em paralelo para os
+    demais módulos desta lista.
+6.5 Responda em português do Brasil. Trabalhe somente com evidência das pastas autorizadas
+    em 2.2 e 2.4 — não invente funcionalidades, tabelas nem integrações.
+6.6 A página deve exibir um painel de indicadores no mesmo padrão visual e de marcação
+    (`.stats`/`.stat`/`.n`/`.l`) já usado em
+    `docs1/recontagem-emprestimo-contab/recontagem-contab-pfc87.html` (seção "1. Resumo do
+    CONTAB"), com exatamente estes cinco indicadores, nesta ordem e com estes rótulos:
+    "Processos Elementares (PE) — comprovados", "Arquivos Lógicos (AL) — comprovados", "SFP
+    da recontagem (comprovado)", "SFP anterior oficial" e "Diferença". Preencha "SFP anterior
+    oficial" com o total oficial anterior do módulo, já referenciado na seção 7 ("CONTAGEM
+    ATUAL") deste prompt, e "Diferença" com o resultado de SFP comprovado menos SFP anterior
+    oficial — reproduzindo o mesmo padrão de comparação do exemplo do CONTAB (218 PE/31
+    AL/1.219,8 SFP vs. 901,2 SFP anterior = +318,6).
+
+# 7. CONTAGEM ATUAL (referência, não é o alvo — é o ponto de partida a revisar)
+`docs1/pontos-de-funcao/modfol.html` registra hoje 129 PE + 63 AL = 1.034,4 SFP. Este número NÃO
+deve ser reproduzido automaticamente: é o resultado a ser auditado e corrigido pela regra
+de granularidade da seção 3. O resultado pode ficar maior, menor ou igual ao atual — o que
+importa é a correção da decomposição, não preservar o total anterior.
+
+Descrição textual publicada hoje no item da listagem (NÃO ALTERAR esta frase, por força da
+regra 6.3): "Folha de pagamento dos empregados: rubricas salariais, lançamentos, cálculo da folha (prévia/final, férias, 13º, retroativo), rescisão, provisões, contabilização e contas a pagar, vale-transporte, tabelas legais e meios magnéticos (GFIP, GRRF, RAIS, CAGED, VT, pagamento bancário). Telas compartilhadas de MODBAS e MODCES no menu não foram contadas como PE."
+
+# 8. PONTOS DE ATENÇÃO ESPECÍFICOS DESTE MÓDULO (hipóteses a verificar no código, não
+conclusões prontas — confirme cada uma com evidência antes de aplicar)
+1. Não confundir MODFOL (folha de pagamento dos empregados / RH) com a pasta FOLHA (folha de benefícios previdenciários) — são fronteiras e contagens distintas; não leia FOLHA como evidência deste prompt.
+2. Cálculo da folha (prévia/final), rescisão, férias/13º e contabilização/contas a pagar são fluxos com objetivo e saída diferentes — não agrupe como um único PE 'processar folha'.
+3. CRUD de rubricas e lançamentos (por pessoa vs. por rubrica), bem como cada meio magnético (GFIP, GRRF, RAIS, CAGED, VT, pagamento bancário), devem ser avaliados como PE separados quando tiverem gatilho ou efeito distintos. Telas compartilhadas de MODBAS/MODCES no menu do MODFOL não são PE deste módulo.
+
+```
+
+---
+
 ## Referências
 
 - `docs1/pontos-de-funcao/metodologia.html` — metodologia, pesos e fórmula SFP adotados no
   projeto, regras de fronteira e tabela de dupla contagem entre os 44 módulos.
 - `docs1/pontos-de-funcao/index.html` — listagem dos 44 módulos com PE/AL/SFP atuais e
   descrição publicada de cada um.
+- `docs1/pontos-de-funcao/planus-delphi.html` — listagem PLANUS Delphi usada pelo prompt da
+  Folha de Pagamento RH (`MODFOL`).
 - `Simple Function Point (SFP) V2.2.pdf` — IFPUG SFP Counting Practices Manual, Release
   2.2, na raiz do repositório — fonte metodológica primária citada pelo solicitante.
 - `docs1/pontos-de-funcao/recontagem-emprestimo-pfc86.html` e
